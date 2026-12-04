@@ -22,12 +22,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -e
-          mkdir -p app/src/main/assets
+          mkdir -p app/src/main/assets/OfflineAudio
           if gh release download audio-pack-v1 \
                --repo "${{ github.repository }}" \
                --pattern "OfflineAudio-v1.tar.gz" \
                --dir /tmp/audio_release 2>/dev/null; then
-            tar -xzf /tmp/audio_release/OfflineAudio-v1.tar.gz -C app/src/main/assets
+            tar -xzf /tmp/audio_release/OfflineAudio-v1.tar.gz -C app/src/main/assets/OfflineAudio
+            test -f app/src/main/assets/OfflineAudio/manifest.json
             M4A_COUNT=$(find app/src/main/assets/OfflineAudio -name "*.m4a" | wc -l)
             echo "Loaded OfflineAudio pack: $M4A_COUNT .m4a tracks"
           else
@@ -78,10 +79,14 @@ jobs:
               names = z.namelist()
               q = json.loads(z.read("assets/QuestionsData.json"))
               h = json.loads(z.read("assets/HandbookData.json"))
+              m = json.loads(z.read("assets/OfflineAudio/manifest.json"))
               m4as = [n for n in names if n.startswith("assets/OfflineAudio/") and n.endswith(".m4a")]
-              print(f"Verified APK: {len(q['topics'])} MD16 topics, {len(h['topics'])} Handbook topics, {len(m4as)} .m4a audio tracks")
+              stored = [n for n in m4as if z.getinfo(n).compress_type == zipfile.ZIP_STORED]
+              print(f"Verified APK: {len(q['topics'])} MD16 topics, {len(h['topics'])} Handbook topics, {len(m4as)} .m4a ({len(stored)} stored), {len(m['voices'])} voices")
               assert len(q["topics"]) == 16
               assert len(h["topics"]) == 55
+              assert len(m4as) == 64
+              assert len(stored) == 64
           EOF
 
       - name: Upload Release APK artifact

@@ -25,10 +25,12 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
+import androidx.compose.material.icons.filled.AddCircle
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ClosedCaption
+import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.Pause
@@ -43,6 +45,8 @@ import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Timer
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -91,6 +95,7 @@ fun AudioPlayerScreen(
     val audioState by audioManager.uiState.collectAsState()
 
     var showVoicePicker by remember { mutableStateOf(false) }
+    var showCustomTTSSettings by remember { mutableStateOf(false) }
     var showPlaylistSheet by remember { mutableStateOf(false) }
     var showSleepDialog by remember { mutableStateOf(false) }
 
@@ -171,9 +176,12 @@ fun AudioPlayerScreen(
                 Spacer(Modifier.width(10.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("当前朗读女声", fontSize = 11.sp, color = palette.secondaryText)
+                        Text("当前朗读声音", fontSize = 11.sp, color = palette.secondaryText)
                         Spacer(Modifier.width(6.dp))
-                        CapsuleBadge(text = "离线真人感", backgroundColor = Color(0xFF2E8B57))
+                        CapsuleBadge(
+                            text = audioState.activeVoice?.badge ?: "离线真人感",
+                            backgroundColor = if (audioState.isUsingCustomOnlineVoice) Color(0xFF24639C) else Color(0xFF2E8B57)
+                        )
                     }
                     Spacer(Modifier.height(2.dp))
                     Text(
@@ -190,6 +198,45 @@ fun AudioPlayerScreen(
                     tint = palette.secondaryText,
                     modifier = Modifier.size(16.dp)
                 )
+            }
+        }
+
+        // Online TTS Error Banner
+        val playbackError = audioState.lastPlaybackError
+        if (playbackError != null) {
+            EditorialCard(cornerRadius = 14.dp, padding = 12.dp) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Filled.Warning, contentDescription = null, tint = Color(0xFFD94141), modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("在线语音请求失败", fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFFD94141))
+                }
+                Spacer(Modifier.height(4.dp))
+                Text(playbackError, fontSize = 12.sp, color = palette.secondaryText, lineHeight = 17.sp)
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "检查接口配置",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = palette.accent,
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(palette.accentSoft)
+                            .clickable { showCustomTTSSettings = true }
+                            .padding(horizontal = 10.dp, vertical = 5.dp)
+                    )
+                    Text(
+                        text = "切回内置离线女声",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White,
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(Color(0xFF2E8B57))
+                            .clickable { audioManager.switchToDefaultOfflineVoice() }
+                            .padding(horizontal = 10.dp, vertical = 5.dp)
+                    )
+                }
             }
         }
 
@@ -272,13 +319,13 @@ fun AudioPlayerScreen(
 
             Row(modifier = Modifier.fillMaxWidth()) {
                 Text(
-                    text = if (audioState.segments.isEmpty()) {
-                        "点击播放开始磨耳朵"
-                    } else {
-                        "第 ${minOf(audioState.currentSegmentIndex + 1, audioState.segments.size)} / ${audioState.segments.size} 句"
+                    text = when {
+                        audioState.isSynthesizingOnline -> "正在合成在线语音并缓存…"
+                        audioState.segments.isEmpty() -> "点击播放开始磨耳朵"
+                        else -> "第 ${minOf(audioState.currentSegmentIndex + 1, audioState.segments.size)} / ${audioState.segments.size} 句"
                     },
                     fontSize = 11.5.sp,
-                    color = palette.secondaryText
+                    color = if (audioState.isSynthesizingOnline) palette.accent else palette.secondaryText
                 )
                 Spacer(Modifier.weight(1f))
                 Text(
@@ -562,8 +609,21 @@ fun AudioPlayerScreen(
 
     if (showVoicePicker) {
         VoicePickerBottomSheet(
+            store = store,
             audioManager = audioManager,
+            onOpenCustomSettings = {
+                showVoicePicker = false
+                showCustomTTSSettings = true
+            },
             onDismiss = { showVoicePicker = false }
+        )
+    }
+
+    if (showCustomTTSSettings) {
+        CustomTTSSettingsSheet(
+            store = store,
+            audioManager = audioManager,
+            onDismiss = { showCustomTTSSettings = false }
         )
     }
 
@@ -694,7 +754,9 @@ fun AudioPlayerScreen(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun VoicePickerBottomSheet(
+    store: StudyStore,
     audioManager: AudioPlaybackManager,
+    onOpenCustomSettings: () -> Unit,
     onDismiss: () -> Unit
 ) {
     val palette = LocalAppPalette.current
@@ -715,6 +777,7 @@ fun VoicePickerBottomSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
                 .padding(start = 16.dp, end = 16.dp, bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
@@ -722,14 +785,14 @@ fun VoicePickerBottomSheet(
                 Icon(Icons.Filled.AutoAwesome, contentDescription = null, tint = palette.gold, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
                 Text(
-                    text = "离线超拟人女声（零流量 · 秒播）",
+                    text = "内置离线女声（零流量 · 秒播）",
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Bold,
                     color = palette.primaryText
                 )
             }
 
-            if (audioState.availableVoices.isEmpty()) {
+            if (audioState.offlineVoices.isEmpty()) {
                 EditorialCard {
                     Text(
                         text = "未检测到离线语音包，请使用包含语音包的 Release 安装包。",
@@ -738,7 +801,7 @@ fun VoicePickerBottomSheet(
                     )
                 }
             } else {
-                audioState.availableVoices.forEach { voice ->
+                audioState.offlineVoices.forEach { voice ->
                     VoiceRowItem(
                         voice = voice,
                         isSelected = audioState.activeVoice?.id == voice.id,
@@ -755,8 +818,80 @@ fun VoicePickerBottomSheet(
                 }
             }
 
+            Spacer(Modifier.height(4.dp))
+
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Filled.Cloud, contentDescription = null, tint = palette.accent, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    text = "自定义在线大模型语音",
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = palette.primaryText,
+                    modifier = Modifier.weight(1f)
+                )
+                Row(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(palette.accentSoft)
+                        .clickable {
+                            audioManager.stopPreview()
+                            onOpenCustomSettings()
+                        }
+                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(Icons.Filled.Tune, contentDescription = null, tint = palette.accent, modifier = Modifier.size(14.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("配置接口", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = palette.accent)
+                }
+            }
+
+            val customVoice = audioState.customOnlineVoice
+            if (customVoice != null) {
+                VoiceRowItem(
+                    voice = customVoice,
+                    isSelected = audioState.activeVoice?.id == customVoice.id,
+                    isPreviewing = audioState.isPreviewingVoiceId == customVoice.id,
+                    onSelect = { audioManager.selectVoice(customVoice) },
+                    onTogglePreview = {
+                        if (audioState.isPreviewingVoiceId == customVoice.id) {
+                            audioManager.stopPreview()
+                        } else {
+                            audioManager.previewVoice(customVoice)
+                        }
+                    }
+                )
+            } else {
+                EditorialCard(cornerRadius = 14.dp, padding = 13.dp, onClick = {
+                    audioManager.stopPreview()
+                    onOpenCustomSettings()
+                }) {
+                    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Filled.AddCircle, contentDescription = null, tint = palette.accent, modifier = Modifier.size(26.dp))
+                        Spacer(Modifier.width(10.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "接入微软 Azure 晓晓 / 硅基 CosyVoice2 / OpenAI",
+                                fontSize = 13.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = palette.primaryText
+                            )
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                text = "填入官方 API Key 即可体验真人播音级自然语调，播过的句子自动缓存在本地离线复用。",
+                                fontSize = 11.5.sp,
+                                color = palette.secondaryText,
+                                lineHeight = 16.sp
+                            )
+                        }
+                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = palette.secondaryText)
+                    }
+                }
+            }
+
             Text(
-                text = "基于 GitHub 开源 Matcha-TTS 与 Kokoro-82M v1.1-zh 神经网络离线合成，支持锁屏播放、0.8x–1.3x 变速不变调与逐句同步字幕。",
+                text = "内置离线包已优化长句自然断句与呼吸停顿；自定义在线模式按句自动 SHA-256 缓存并预加载下一句。",
                 fontSize = 11.5.sp,
                 color = palette.secondaryText,
                 lineHeight = 16.sp
@@ -803,7 +938,10 @@ private fun VoiceRowItem(
                             color = palette.primaryText
                         )
                         Spacer(Modifier.width(6.dp))
-                        CapsuleBadge(text = voice.badge, backgroundColor = Color(0xFF2E8B57))
+                        CapsuleBadge(
+                            text = voice.badge,
+                            backgroundColor = if (voice.isOnline) Color(0xFF24639C) else Color(0xFF2E8B57)
+                        )
                     }
                     Spacer(Modifier.height(2.dp))
                     Text(

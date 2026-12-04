@@ -73,6 +73,73 @@ enum class SleepTimerOption(val minutes: Int, val title: String, val shortTitle:
 }
 
 @Serializable
+enum class CustomTTSProtocol(val title: String) {
+    OPENAI_COMPATIBLE("OpenAI 兼容接口"),
+    AZURE_SPEECH("微软 Azure 官方")
+}
+
+@Serializable
+data class CustomTTSConfig(
+    val protocolType: CustomTTSProtocol = CustomTTSProtocol.OPENAI_COMPATIBLE,
+    val endpointURL: String = "",
+    val apiKey: String = "",
+    val model: String = "FunAudioLLM/CosyVoice2-0.5B",
+    val voice: String = "FunAudioLLM/CosyVoice2-0.5B:anna",
+    val displayLabel: String = ""
+) {
+    val trimmedEndpoint: String get() = endpointURL.trim()
+    val trimmedKey: String get() = apiKey.trim()
+    val trimmedModel: String get() = model.trim()
+    val trimmedVoice: String get() = voice.trim()
+
+    val isReady: Boolean
+        get() = trimmedEndpoint.isNotEmpty() &&
+            trimmedVoice.isNotEmpty() &&
+            (trimmedEndpoint.startsWith("https://", ignoreCase = true) ||
+                trimmedEndpoint.startsWith("http://", ignoreCase = true))
+
+    val effectiveDisplayName: String
+        get() {
+            val custom = displayLabel.trim()
+            if (custom.isNotEmpty()) return custom
+            if (trimmedVoice.isNotEmpty()) {
+                val shortVoice = trimmedVoice.substringAfterLast(':')
+                return "在线大模型 · $shortVoice"
+            }
+            return "自定义在线语音"
+        }
+
+    companion object {
+        fun azureXiaoxiaoPreset(existingKey: String = "") = CustomTTSConfig(
+            protocolType = CustomTTSProtocol.AZURE_SPEECH,
+            endpointURL = "https://eastasia.tts.speech.microsoft.com/cognitiveservices/v1",
+            apiKey = existingKey,
+            model = "",
+            voice = "zh-CN-XiaoxiaoNeural",
+            displayLabel = "Azure 晓晓 · 真人女声"
+        )
+
+        fun siliconFlowCosyVoicePreset(existingKey: String = "") = CustomTTSConfig(
+            protocolType = CustomTTSProtocol.OPENAI_COMPATIBLE,
+            endpointURL = "https://api.siliconflow.cn/v1/audio/speech",
+            apiKey = existingKey,
+            model = "FunAudioLLM/CosyVoice2-0.5B",
+            voice = "FunAudioLLM/CosyVoice2-0.5B:anna",
+            displayLabel = "CosyVoice2 · 安娜女声"
+        )
+
+        fun openAIPreset(existingKey: String = "") = CustomTTSConfig(
+            protocolType = CustomTTSProtocol.OPENAI_COMPATIBLE,
+            endpointURL = "https://api.openai.com/v1/audio/speech",
+            apiKey = existingKey,
+            model = "gpt-4o-mini-tts",
+            voice = "nova",
+            displayLabel = "OpenAI · Nova"
+        )
+    }
+}
+
+@Serializable
 data class AppSettings(
     val examDateIso: String = "2026-12-19",
     val themePreference: AppThemePreference = AppThemePreference.PAPER,
@@ -82,7 +149,8 @@ data class AppSettings(
     val speechRateMultiplier: Float = 1.0f,
     val selectedVoiceId: String? = null,
     val audioScope: AudioPlayScope = AudioPlayScope.QUESTION_AND_ANSWER,
-    val audioLoopMode: AudioLoopMode = AudioLoopMode.SEQUENTIAL_ALL
+    val audioLoopMode: AudioLoopMode = AudioLoopMode.SEQUENTIAL_ALL,
+    val customTTS: CustomTTSConfig = CustomTTSConfig()
 )
 
 @Serializable
@@ -132,7 +200,8 @@ data class VoiceProfile(
     val id: String,
     val displayName: String,
     val subtitle: String,
-    val badge: String
+    val badge: String,
+    val isOnline: Boolean = false
 )
 
 data class SpeechSegment(
@@ -140,6 +209,7 @@ data class SpeechSegment(
     val kind: Kind,
     val paragraphIndex: Int?,
     val displayText: String,
+    val spokenText: String = displayText,
     val startSec: Double,
     val endSec: Double
 ) {

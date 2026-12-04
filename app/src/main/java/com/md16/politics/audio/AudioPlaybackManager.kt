@@ -13,6 +13,7 @@ import com.md16.politics.data.QuestionRepository
 import com.md16.politics.data.StudyStore
 import com.md16.politics.model.AudioLoopMode
 import com.md16.politics.model.AudioPlayScope
+import com.md16.politics.model.CustomTTSConfig
 import com.md16.politics.model.OfflineAudioManifest
 import com.md16.politics.model.OfflineTrack
 import com.md16.politics.model.OfflineVoicePack
@@ -32,20 +33,27 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
+import java.io.File
+import java.util.UUID
 
 data class AudioUiState(
     val isPlaying: Boolean = false,
     val isPaused: Boolean = false,
+    val isSynthesizingOnline: Boolean = false,
+    val lastPlaybackError: String? = null,
     val currentSubQuestion: SubQuestion? = null,
     val currentSegmentIndex: Int = 0,
     val segments: List<SpeechSegment> = emptyList(),
+    val offlineVoices: List<VoiceProfile> = emptyList(),
+    val customOnlineVoice: VoiceProfile? = null,
     val availableVoices: List<VoiceProfile> = emptyList(),
     val activeVoice: VoiceProfile? = null,
     val sleepTimerOption: SleepTimerOption = SleepTimerOption.OFF,
     val sleepRemainingSeconds: Int? = null,
     val isPreviewingVoiceId: String? = null
 ) {
-    val hasActiveSession: Boolean get() = currentSubQuestion != null && (isPlaying || isPaused)
+    val hasActiveSession: Boolean get() = currentSubQuestion != null && (isPlaying || isPaused || isSynthesizingOnline)
+    val isUsingCustomOnlineVoice: Boolean get() = activeVoice?.id == AudioPlaybackManager.CUSTOM_ONLINE_VOICE_ID
     val currentSegment: SpeechSegment? get() = segments.getOrNull(currentSegmentIndex)
     val currentParagraphIndex: Int? get() = currentSegment?.paragraphIndex
     val progressFraction: Float
@@ -53,7 +61,7 @@ data class AudioUiState(
     val activeMiniTitle: String
         get() = currentSubQuestion?.let { "${it.shortCode} · ${it.mindMapTitle}" } ?: "魔笛16题"
     val activeMiniSubtitle: String
-        get() = currentSegment?.displayText ?: currentSubQuestion?.question ?: ""
+        get() = if (isSynthesizingOnline) "正在合成在线语音…" else (currentSegment?.displayText ?: currentSubQuestion?.question ?: "")
 }
 
 class AudioPlaybackManager(
@@ -61,6 +69,8 @@ class AudioPlaybackManager(
     private val repository: QuestionRepository,
     private val store: StudyStore
 ) {
+    val customClient = CustomTTSClient(context)
+
     private val json = Json { ignoreUnknownKeys = true }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
@@ -73,6 +83,10 @@ class AudioPlaybackManager(
     private var tickJob: Job? = null
     private var lastSeekMillis: Long = 0L
     private var isAdvancingTrack = false
+
+    private var onlinePlayToken: String = ""
+    private var onlineSynthJob: Job? = null
+    private var onlinePrefetchJob: Job? = null
 
     private var previewPlayer: MediaPlayer? = null
     private var previewJob: Job? = null
@@ -114,7 +128,7 @@ class AudioPlaybackManager(
 
     init {
         loadManifest()
-        initActiveVoiceAndTrack()
+        rebuildVoicesAndSelectInitial()
     }
 
     private fun loadManifest() {
@@ -129,34 +143,78 @@ class AudioPlaybackManager(
                     id = it.id,
                     displayName = it.name,
                     subtitle = it.subtitle,
-                    badge = it.badge
+                    badge = it.badge,
+                    isOnline = false
                 )
             }
-            _uiState.update { it.copy(availableVoices = profiles, activeVoice = profiles.firstOrNull()) }
+            _uiState.update { it.copy(offlineVoices = profiles) }
         } catch (_: Exception) {
-            // Audio pack not bundled (e.g., dev build without assets)
+            // Audio pack not bundled
         }
     }
 
-    private fun initActiveVoiceAndTrack() {
+    private fun buildCustomVoiceProfile(): VoiceProfile? {
+        val cfg = store.currentState.settings.customTTS
+        if (!cfg.isReady) return null
+        return VoiceProfile(
+            id = CUSTOM_ONLINE_VOICE_ID,
+            displayName = cfg.effectiveDisplayName,
+            subtitle = "${cfg.protocolType.title} · 自动本地缓存，播过即可离线秒播",
+            badge = "在线＋缓存",
+            isOnline = true
+        )
+    }
+
+    private fun rebuildVoicesAndSelectInitial() {
+        val offline = _uiState.value.offlineVoices
+        val custom = buildCustomVoiceProfile()
+        val all = if (custom != null) offline + custom else offline
         val preferred = store.currentState.settings.selectedVoiceId
-        val voices = _uiState.value.availableVoices
-        val chosen = voices.firstOrNull { it.id == preferred } ?: voices.firstOrNull()
+        val chosen = all.firstOrNull { it.id == preferred } ?: offline.firstOrNull() ?: all.firstOrNull()
         if (chosen != null && preferred != chosen.id) {
             store.updateSettings { it.copy(selectedVoiceId = chosen.id) }
         }
         val initialSq = store.currentState.lastStudiedSubQuestionId
             ?.let { repository.subQuestion(it) }
             ?: repository.allSubQuestions.firstOrNull()
-        _uiState.update { it.copy(activeVoice = chosen, currentSubQuestion = initialSq) }
+        _uiState.update {
+            it.copy(
+                customOnlineVoice = custom,
+                availableVoices = all,
+                activeVoice = chosen,
+                currentSubQuestion = initialSq
+            )
+        }
+    }
+
+    fun refreshCustomVoiceAvailability(selectCustomIfReady: Boolean = false) {
+        val offline = _uiState.value.offlineVoices
+        val custom = buildCustomVoiceProfile()
+        val all = if (custom != null) offline + custom else offline
+        _uiState.update { it.copy(customOnlineVoice = custom, availableVoices = all) }
+
+        if (selectCustomIfReady && custom != null) {
+            selectVoice(custom)
+        } else if (_uiState.value.activeVoice?.id == CUSTOM_ONLINE_VOICE_ID) {
+            if (custom != null) {
+                _uiState.update { it.copy(activeVoice = custom) }
+            } else {
+                offline.firstOrNull()?.let { selectVoice(it) }
+            }
+        }
+    }
+
+    fun switchToDefaultOfflineVoice() {
+        _uiState.update { it.copy(lastPlaybackError = null) }
+        _uiState.value.offlineVoices.firstOrNull()?.let { selectVoice(it) }
     }
 
     fun selectVoice(profile: VoiceProfile) {
-        val wasPlaying = _uiState.value.isPlaying
+        val wasPlaying = _uiState.value.isPlaying || _uiState.value.isSynthesizingOnline
         val currentSq = _uiState.value.currentSubQuestion
         val currentPara = _uiState.value.currentParagraphIndex
 
-        _uiState.update { it.copy(activeVoice = profile) }
+        _uiState.update { it.copy(activeVoice = profile, lastPlaybackError = null) }
         store.updateSettings { it.copy(selectedVoiceId = profile.id) }
         stopPreview()
 
@@ -166,6 +224,13 @@ class AudioPlaybackManager(
     }
 
     fun previewVoice(profile: VoiceProfile) {
+        if (profile.isOnline) {
+            val cfg = store.currentState.settings.customTTS
+            if (!cfg.isReady) return
+            scope.launch { previewCustomConfig(cfg) }
+            return
+        }
+
         if (_uiState.value.isPlaying) pause()
         stopPreview()
 
@@ -199,6 +264,30 @@ class AudioPlaybackManager(
         }
     }
 
+    suspend fun previewCustomConfig(config: CustomTTSConfig): Result<Unit> {
+        if (_uiState.value.isPlaying) pause()
+        stopPreview()
+
+        _uiState.update { it.copy(isPreviewingVoiceId = CUSTOM_ONLINE_VOICE_ID) }
+        val sampleText = "任何成功的实践，都是真理尺度与价值尺度的统一。"
+        return try {
+            val file = customClient.synthesizeOrCached(sampleText, config)
+            if (_uiState.value.isPreviewingVoiceId != CUSTOM_ONLINE_VOICE_ID) return Result.success(Unit)
+            val player = MediaPlayer().apply {
+                setAudioAttributes(buildSpeechAttributes())
+                setDataSource(file.absolutePath)
+                prepare()
+                setOnCompletionListener { stopPreview() }
+            }
+            previewPlayer = player
+            player.start()
+            Result.success(Unit)
+        } catch (e: Exception) {
+            stopPreview()
+            Result.failure(e)
+        }
+    }
+
     fun stopPreview() {
         previewJob?.cancel()
         previewJob = null
@@ -215,12 +304,18 @@ class AudioPlaybackManager(
     ) {
         stopPreview()
         teardownPlayer()
+        _uiState.update { it.copy(lastPlaybackError = null) }
 
         val playScope = overrideScope ?: store.currentState.settings.audioScope
         store.markVisited(subQuestion.id)
         isAdvancingTrack = false
 
-        val voice = _uiState.value.activeVoice ?: _uiState.value.availableVoices.firstOrNull()
+        if (_uiState.value.isUsingCustomOnlineVoice) {
+            startCustomOnlinePlayback(subQuestion, playScope, startingAtParagraph)
+            return
+        }
+
+        val voice = _uiState.value.activeVoice ?: _uiState.value.offlineVoices.firstOrNull()
         val pack = voice?.let { packsById[it.id] }
         val track = pack?.tracks?.get(subQuestion.id)
         if (track == null) {
@@ -272,7 +367,8 @@ class AudioPlaybackManager(
                     segments = filtered,
                     currentSegmentIndex = startIdx,
                     isPlaying = true,
-                    isPaused = false
+                    isPaused = false,
+                    isSynthesizingOnline = false
                 )
             }
 
@@ -287,7 +383,7 @@ class AudioPlaybackManager(
     fun togglePlayPause() {
         val state = _uiState.value
         when {
-            state.isPlaying -> pause()
+            state.isPlaying || state.isSynthesizingOnline -> pause()
             state.isPaused && state.currentSubQuestion != null -> resume()
             else -> {
                 val target = state.currentSubQuestion ?: repository.allSubQuestions.firstOrNull()
@@ -297,9 +393,12 @@ class AudioPlaybackManager(
     }
 
     fun pause() {
-        if (!_uiState.value.isPlaying) return
+        if (!_uiState.value.isPlaying && !_uiState.value.isSynthesizingOnline) return
+        onlinePlayToken = UUID.randomUUID().toString()
+        onlineSynthJob?.cancel()
+        onlinePrefetchJob?.cancel()
         runCatching { mediaPlayer?.pause() }
-        _uiState.update { it.copy(isPlaying = false, isPaused = true) }
+        _uiState.update { it.copy(isPlaying = false, isSynthesizingOnline = false, isPaused = true) }
         syncServiceState(active = true)
     }
 
@@ -312,6 +411,8 @@ class AudioPlaybackManager(
             runCatching { player.start() }
             _uiState.update { it.copy(isPlaying = true, isPaused = false) }
             syncServiceState(active = true)
+        } else if (_uiState.value.isUsingCustomOnlineVoice && _uiState.value.currentSegmentIndex in _uiState.value.segments.indices) {
+            playOnlineSegment(_uiState.value.currentSegmentIndex)
         } else {
             _uiState.value.currentSubQuestion?.let { play(it) }
         }
@@ -326,6 +427,8 @@ class AudioPlaybackManager(
             it.copy(
                 isPlaying = false,
                 isPaused = false,
+                isSynthesizingOnline = false,
+                lastPlaybackError = null,
                 currentSegmentIndex = 0
             )
         }
@@ -356,8 +459,12 @@ class AudioPlaybackManager(
 
     fun jumpToSegment(index: Int) {
         val segments = _uiState.value.segments
-        val player = mediaPlayer ?: return
         if (index !in segments.indices) return
+        if (_uiState.value.isUsingCustomOnlineVoice) {
+            playOnlineSegment(index)
+            return
+        }
+        val player = mediaPlayer ?: return
         _uiState.update { it.copy(currentSegmentIndex = index, isPlaying = true, isPaused = false) }
         requestAudioFocus()
         seekAndStart(player, segments[index].startSec, shouldPlay = true)
@@ -365,6 +472,23 @@ class AudioPlaybackManager(
     }
 
     fun applyAudioSettingsChange() {
+        if (_uiState.value.isUsingCustomOnlineVoice) {
+            mediaPlayer?.let { if (_uiState.value.isPlaying) applySpeedToPlayer(it) }
+            val sq = _uiState.value.currentSubQuestion
+            if (sq != null && _uiState.value.hasActiveSession) {
+                val oldDisplay = _uiState.value.currentSegment?.displayText
+                val rebuilt = buildOnlineSegments(sq, store.currentState.settings.audioScope)
+                val matchIdx = oldDisplay?.let { old -> rebuilt.indexOfFirst { it.displayText == old } }?.takeIf { it >= 0 }
+                if (matchIdx != null) {
+                    _uiState.update { it.copy(segments = rebuilt, currentSegmentIndex = matchIdx) }
+                } else if (rebuilt.isNotEmpty()) {
+                    _uiState.update { it.copy(segments = rebuilt, currentSegmentIndex = 0) }
+                    if (_uiState.value.isPlaying) playOnlineSegment(0)
+                }
+            }
+            return
+        }
+
         val player = mediaPlayer ?: return
         val track = currentTrack ?: return
         val playScope = store.currentState.settings.audioScope
@@ -428,6 +552,226 @@ class AudioPlaybackManager(
             }
         }
     }
+
+    // MARK: - Custom Online TTS Pipeline
+
+    private fun startCustomOnlinePlayback(
+        subQuestion: SubQuestion,
+        playScope: AudioPlayScope,
+        startingAtParagraph: Int?
+    ) {
+        val built = buildOnlineSegments(subQuestion, playScope)
+        if (built.isEmpty()) {
+            stop()
+            return
+        }
+        val startIdx = startingAtParagraph?.let { p ->
+            built.indexOfFirst { it.paragraphIndex == p }.takeIf { it >= 0 }
+        } ?: 0
+
+        _uiState.update {
+            it.copy(
+                currentSubQuestion = subQuestion,
+                segments = built,
+                currentSegmentIndex = startIdx
+            )
+        }
+        playOnlineSegment(startIdx)
+    }
+
+    private fun playOnlineSegment(index: Int) {
+        val segments = _uiState.value.segments
+        val config = store.currentState.settings.customTTS
+        if (index !in segments.indices || !config.isReady) {
+            _uiState.update {
+                it.copy(
+                    isPlaying = false,
+                    isPaused = false,
+                    isSynthesizingOnline = false,
+                    lastPlaybackError = "自定义在线语音未配置完成，请检查配置或切回内置离线女声"
+                )
+            }
+            return
+        }
+
+        teardownMediaPlayerOnly()
+        val token = UUID.randomUUID().toString()
+        onlinePlayToken = token
+        onlineSynthJob?.cancel()
+        onlinePrefetchJob?.cancel()
+
+        _uiState.update {
+            it.copy(
+                currentSegmentIndex = index,
+                lastPlaybackError = null,
+                isSynthesizingOnline = true,
+                isPlaying = false,
+                isPaused = false
+            )
+        }
+        syncServiceState(active = true)
+
+        val seg = segments[index]
+        onlineSynthJob = scope.launch {
+            try {
+                val file = customClient.synthesizeOrCached(seg.spokenText, config)
+                if (onlinePlayToken != token) return@launch
+                playCachedSegmentFile(file, index, token, config)
+            } catch (e: Exception) {
+                if (onlinePlayToken != token) return@launch
+                _uiState.update {
+                    it.copy(
+                        isSynthesizingOnline = false,
+                        isPlaying = false,
+                        isPaused = true,
+                        lastPlaybackError = e.message ?: "在线语音请求失败"
+                    )
+                }
+                syncServiceState(active = true)
+            }
+        }
+    }
+
+    private fun playCachedSegmentFile(
+        file: File,
+        segmentIndex: Int,
+        token: String,
+        config: CustomTTSConfig
+    ) {
+        try {
+            val player = MediaPlayer().apply {
+                setAudioAttributes(buildSpeechAttributes())
+                setDataSource(file.absolutePath)
+                prepare()
+            }
+            mediaPlayer = player
+            requestAudioFocus()
+            registerNoisyReceiver()
+            applySpeedToPlayer(player)
+
+            player.setOnCompletionListener {
+                if (onlinePlayToken != token || mediaPlayer !== player) return@setOnCompletionListener
+                val nextIdx = segmentIndex + 1
+                if (nextIdx in _uiState.value.segments.indices) {
+                    playOnlineSegment(nextIdx)
+                } else if (!isAdvancingTrack) {
+                    isAdvancingTrack = true
+                    handleFinishedSubQuestion()
+                }
+            }
+
+            _uiState.update {
+                it.copy(
+                    isSynthesizingOnline = false,
+                    isPlaying = true,
+                    isPaused = false
+                )
+            }
+            player.start()
+            syncServiceState(active = true)
+
+            // Prefetch next 2 segments in background for seamless transitions
+            val segs = _uiState.value.segments
+            val upcoming = ((segmentIndex + 1)..minOf(segmentIndex + 2, segs.lastIndex))
+                .map { segs[it].spokenText }
+            if (upcoming.isNotEmpty()) {
+                onlinePrefetchJob = scope.launch(Dispatchers.IO) {
+                    for (txt in upcoming) {
+                        if (!isActive) break
+                        runCatching { customClient.synthesizeOrCached(txt, config) }
+                    }
+                }
+            }
+        } catch (e: Exception) {
+            _uiState.update {
+                it.copy(
+                    isSynthesizingOnline = false,
+                    isPlaying = false,
+                    isPaused = true,
+                    lastPlaybackError = e.message ?: "无法播放缓存音频"
+                )
+            }
+        }
+    }
+
+    private fun buildOnlineSegments(sq: SubQuestion, playScope: AudioPlayScope): List<SpeechSegment> {
+        val topicTitle = repository.topic(sq.topicId)?.title.orEmpty()
+        val raw = mutableListOf<SpeechSegment>()
+        var idx = 0
+
+        raw.add(
+            SpeechSegment(
+                index = idx++,
+                kind = SpeechSegment.Kind.HEADER,
+                paragraphIndex = null,
+                displayText = "${sq.shortCode} · ${sq.mindMapTitle}",
+                spokenText = "第${sq.topicId}题，$topicTitle，第${sq.index}小问。",
+                startSec = 0.0,
+                endSec = 0.0
+            )
+        )
+
+        for (sentence in CustomTTSClient.splitIntoSentences(sq.question)) {
+            raw.add(
+                SpeechSegment(
+                    index = idx++,
+                    kind = SpeechSegment.Kind.QUESTION,
+                    paragraphIndex = null,
+                    displayText = sentence,
+                    spokenText = sentence,
+                    startSec = 0.0,
+                    endSec = 0.0
+                )
+            )
+        }
+
+        raw.add(
+            SpeechSegment(
+                index = idx++,
+                kind = SpeechSegment.Kind.MIND_MAP,
+                paragraphIndex = null,
+                displayText = "速记脑图：${sq.mindMapTitle}",
+                spokenText = "先回顾速记脑图，${sq.mindMapTitle}。",
+                startSec = 0.0,
+                endSec = 0.0
+            )
+        )
+        for (node in sq.mindMap) {
+            val line = "${node.label}：${node.detail}"
+            raw.add(
+                SpeechSegment(
+                    index = idx++,
+                    kind = SpeechSegment.Kind.MIND_MAP,
+                    paragraphIndex = null,
+                    displayText = line,
+                    spokenText = line,
+                    startSec = 0.0,
+                    endSec = 0.0
+                )
+            )
+        }
+
+        sq.paragraphs.forEachIndexed { pIdx, para ->
+            for (sentence in CustomTTSClient.splitIntoSentences(para.text)) {
+                raw.add(
+                    SpeechSegment(
+                        index = idx++,
+                        kind = SpeechSegment.Kind.ANSWER_PARAGRAPH,
+                        paragraphIndex = pIdx,
+                        displayText = sentence,
+                        spokenText = sentence,
+                        startSec = 0.0,
+                        endSec = 0.0
+                    )
+                )
+            }
+        }
+
+        val allowed = allowedKinds(playScope)
+        return raw.filter { it.kind in allowed }.mapIndexed { newIdx, s -> s.copy(index = newIdx) }
+    }
+
+    // MARK: - Helpers
 
     private fun cancelSleepTimer() {
         sleepJob?.cancel()
@@ -517,20 +861,22 @@ class AudioPlaybackManager(
         return if (idx >= 0) queue[(idx + 1) % queue.size] else queue.first()
     }
 
+    private fun allowedKinds(playScope: AudioPlayScope): Set<SpeechSegment.Kind> = when (playScope) {
+        AudioPlayScope.QUESTION_AND_ANSWER -> setOf(
+            SpeechSegment.Kind.HEADER,
+            SpeechSegment.Kind.QUESTION,
+            SpeechSegment.Kind.ANSWER_PARAGRAPH
+        )
+        AudioPlayScope.ANSWER_ONLY -> setOf(SpeechSegment.Kind.ANSWER_PARAGRAPH)
+        AudioPlayScope.MIND_MAP_AND_ANSWER -> setOf(
+            SpeechSegment.Kind.HEADER,
+            SpeechSegment.Kind.MIND_MAP,
+            SpeechSegment.Kind.ANSWER_PARAGRAPH
+        )
+    }
+
     private fun filterSegments(track: OfflineTrack, playScope: AudioPlayScope): List<SpeechSegment> {
-        val allowed = when (playScope) {
-            AudioPlayScope.QUESTION_AND_ANSWER -> setOf(
-                SpeechSegment.Kind.HEADER,
-                SpeechSegment.Kind.QUESTION,
-                SpeechSegment.Kind.ANSWER_PARAGRAPH
-            )
-            AudioPlayScope.ANSWER_ONLY -> setOf(SpeechSegment.Kind.ANSWER_PARAGRAPH)
-            AudioPlayScope.MIND_MAP_AND_ANSWER -> setOf(
-                SpeechSegment.Kind.HEADER,
-                SpeechSegment.Kind.MIND_MAP,
-                SpeechSegment.Kind.ANSWER_PARAGRAPH
-            )
-        }
+        val allowed = allowedKinds(playScope)
         var idx = 0
         return track.segments.mapNotNull { seg ->
             val kind = SpeechSegment.Kind.fromRaw(seg.kind) ?: return@mapNotNull null
@@ -540,18 +886,28 @@ class AudioPlaybackManager(
                 kind = kind,
                 paragraphIndex = seg.paragraphIndex,
                 displayText = seg.displayText,
+                spokenText = seg.displayText,
                 startSec = seg.startSec,
                 endSec = seg.endSec
             )
         }
     }
 
-    private fun teardownPlayer() {
+    private fun teardownMediaPlayerOnly() {
         tickJob?.cancel()
         tickJob = null
         runCatching { mediaPlayer?.stop() }
         runCatching { mediaPlayer?.release() }
         mediaPlayer = null
+    }
+
+    private fun teardownPlayer() {
+        onlinePlayToken = UUID.randomUUID().toString()
+        onlineSynthJob?.cancel()
+        onlineSynthJob = null
+        onlinePrefetchJob?.cancel()
+        onlinePrefetchJob = null
+        teardownMediaPlayerOnly()
         currentTrack = null
     }
 
@@ -606,5 +962,9 @@ class AudioPlaybackManager(
         } catch (_: Exception) {
             // Best-effort foreground notification sync
         }
+    }
+
+    companion object {
+        const val CUSTOM_ONLINE_VOICE_ID = "custom_online"
     }
 }

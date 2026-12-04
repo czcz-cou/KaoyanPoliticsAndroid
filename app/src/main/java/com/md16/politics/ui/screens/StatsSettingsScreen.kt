@@ -87,6 +87,7 @@ fun StatsSettingsScreen(
 
     var selectedBook by rememberSaveable { mutableStateOf(StudyBook.MD16) }
     var showVoicePicker by remember { mutableStateOf(false) }
+    var showCustomTTSSettings by remember { mutableStateOf(false) }
     var showResetMD16Confirm by remember { mutableStateOf(false) }
     var showResetHandbookConfirm by remember { mutableStateOf(false) }
 
@@ -372,11 +373,37 @@ fun StatsSettingsScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("磨耳朵自然女声", fontSize = 14.sp, fontWeight = FontWeight.Medium, color = palette.primaryText)
+                    Text("磨耳朵朗读声音", fontSize = 14.sp, fontWeight = FontWeight.Medium, color = palette.primaryText)
                     Text(
-                        text = audioState.activeVoice?.displayName ?: "点击选择离线女声",
+                        text = audioState.activeVoice?.displayName ?: "点击选择声音",
                         fontSize = 12.sp,
                         color = palette.accent
+                    )
+                }
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = palette.secondaryText)
+            }
+
+            Spacer(Modifier.height(10.dp))
+            HorizontalDivider(color = palette.border, thickness = 0.8.dp)
+            Spacer(Modifier.height(10.dp))
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { showCustomTTSSettings = true }
+                    .padding(vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("自定义在线语音接口（＋本地缓存）", fontSize = 14.sp, fontWeight = FontWeight.Medium, color = palette.primaryText)
+                    Text(
+                        text = if (studyState.settings.customTTS.isReady) {
+                            studyState.settings.customTTS.effectiveDisplayName
+                        } else {
+                            "支持微软 Azure / 硅基 CosyVoice2 / OpenAI"
+                        },
+                        fontSize = 12.sp,
+                        color = if (studyState.settings.customTTS.isReady) Color(0xFF24639C) else palette.secondaryText
                     )
                 }
                 Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = palette.secondaryText)
@@ -438,8 +465,21 @@ fun StatsSettingsScreen(
 
     if (showVoicePicker) {
         VoicePickerBottomSheet(
+            store = store,
             audioManager = audioManager,
+            onOpenCustomSettings = {
+                showVoicePicker = false
+                showCustomTTSSettings = true
+            },
             onDismiss = { showVoicePicker = false }
+        )
+    }
+
+    if (showCustomTTSSettings) {
+        CustomTTSSettingsSheet(
+            store = store,
+            audioManager = audioManager,
+            onDismiss = { showCustomTTSSettings = false }
         )
     }
 

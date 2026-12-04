@@ -1,0 +1,630 @@
+package com.md16.politics.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material.icons.filled.Book
+import androidx.compose.material.icons.filled.CheckBox
+import androidx.compose.material.icons.filled.CheckBoxOutlineBlank
+import androidx.compose.material.icons.filled.EditNote
+import androidx.compose.material.icons.filled.Headphones
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.md16.politics.audio.AudioPlaybackManager
+import com.md16.politics.data.HandbookStore
+import com.md16.politics.data.StudyStore
+import com.md16.politics.model.AudioLoopMode
+import com.md16.politics.model.HandbookTopic
+import com.md16.politics.model.MasteryLevel
+import com.md16.politics.model.QuestionTopic
+import com.md16.politics.model.StudyBook
+import com.md16.politics.model.SubQuestion
+import com.md16.politics.ui.theme.CapsuleBadge
+import com.md16.politics.ui.theme.EditorialCard
+import com.md16.politics.ui.theme.LocalAppPalette
+import com.md16.politics.ui.theme.MasteryPill
+
+@Composable
+fun FavoritesScreen(
+    store: StudyStore,
+    handbookStore: HandbookStore,
+    audioManager: AudioPlaybackManager,
+    hasMiniPlayer: Boolean,
+    onOpenMD16Topic: (topicId: Int, subIndex: Int) -> Unit,
+    onOpenHandbookTopic: (topicId: String) -> Unit,
+    onSwitchToMD16Tab: () -> Unit,
+    onSwitchToHandbookTab: () -> Unit,
+    onSwitchToAudioTab: () -> Unit
+) {
+    val palette = LocalAppPalette.current
+    val studyState by store.state.collectAsState()
+    val handbookState by handbookStore.state.collectAsState()
+
+    var selectedBook by rememberSaveable { mutableStateOf(StudyBook.MD16) }
+    var autoSelectedOnce by rememberSaveable { mutableStateOf(false) }
+    var searchText by rememberSaveable { mutableStateOf("") }
+    var onlyUnmastered by rememberSaveable { mutableStateOf(false) }
+
+    val allMD16Favs = remember(studyState) { store.bookmarkedSubQuestions(studyState) }
+    val allHandbookFavs = remember(handbookState) { handbookStore.bookmarkedTopics(handbookState) }
+
+    LaunchedEffect(Unit) {
+        if (!autoSelectedOnce) {
+            autoSelectedOnce = true
+            if (allMD16Favs.isEmpty() && allHandbookFavs.isNotEmpty()) {
+                selectedBook = StudyBook.HANDBOOK
+            }
+        }
+    }
+
+    val filteredMD16 = remember(allMD16Favs, studyState, searchText, onlyUnmastered) {
+        val query = searchText.trim()
+        allMD16Favs.filter { sq ->
+            val prog = store.progress(sq.id, studyState)
+            if (onlyUnmastered && prog.mastery == MasteryLevel.MASTERED) return@filter false
+            if (query.isEmpty()) return@filter true
+            val topicTitle = store.repository.topic(sq.topicId)?.title.orEmpty()
+            sq.mindMapTitle.contains(query, ignoreCase = true) ||
+                sq.question.contains(query, ignoreCase = true) ||
+                sq.shortCode.contains(query, ignoreCase = true) ||
+                topicTitle.contains(query, ignoreCase = true) ||
+                prog.personalNote.contains(query, ignoreCase = true) ||
+                sq.paragraphs.any { it.text.contains(query, ignoreCase = true) }
+        }
+    }
+
+    val filteredHandbook = remember(allHandbookFavs, handbookState, searchText, onlyUnmastered) {
+        val query = searchText.trim()
+        allHandbookFavs.filter { topic ->
+            val prog = handbookStore.progress(topic.id, handbookState)
+            if (onlyUnmastered && prog.mastery == MasteryLevel.MASTERED) return@filter false
+            if (query.isEmpty()) return@filter true
+            topic.title.contains(query, ignoreCase = true) ||
+                topic.subject.contains(query, ignoreCase = true) ||
+                topic.shortCode.contains(query, ignoreCase = true) ||
+                prog.personalNote.contains(query, ignoreCase = true) ||
+                topic.points.any {
+                    it.label.contains(query, ignoreCase = true) || it.text.contains(query, ignoreCase = true)
+                }
+        }
+    }
+
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(palette.background),
+        contentPadding = PaddingValues(
+            start = 16.dp,
+            end = 16.dp,
+            top = 12.dp,
+            bottom = if (hasMiniPlayer) 92.dp else 24.dp
+        ),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item {
+            Text(
+                text = "收藏夹",
+                fontSize = 26.sp,
+                fontWeight = FontWeight.ExtraBold,
+                color = palette.primaryText
+            )
+        }
+
+        item {
+            SearchField(
+                value = searchText,
+                onValueChange = { searchText = it },
+                placeholder = "在收藏中搜索题目、考点或笔记…"
+            )
+        }
+
+        // Strict Book Separator Switcher
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                StudyBook.entries.forEach { book ->
+                    val isSelected = selectedBook == book
+                    val count = if (book == StudyBook.MD16) allMD16Favs.size else allHandbookFavs.size
+                    val shape = RoundedCornerShape(12.dp)
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(shape)
+                            .background(if (isSelected) palette.accent else palette.surface)
+                            .border(1.dp, if (isSelected) palette.accent else palette.border, shape)
+                            .clickable { selectedBook = book }
+                            .padding(vertical = 10.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = if (book == StudyBook.MD16) Icons.AutoMirrored.Filled.MenuBook else Icons.Filled.Book,
+                            contentDescription = null,
+                            tint = if (isSelected) Color.White else palette.primaryText,
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Spacer(Modifier.width(5.dp))
+                        Text(
+                            text = book.title,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (isSelected) Color.White else palette.primaryText
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = "$count",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = when {
+                                isSelected -> palette.accent
+                                count > 0 -> Color.White
+                                else -> palette.secondaryText
+                            },
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(
+                                    when {
+                                        isSelected -> Color.White
+                                        count > 0 -> palette.gold
+                                        else -> palette.elevatedSurface
+                                    }
+                                )
+                                .padding(horizontal = 6.dp, vertical = 1.5.dp)
+                        )
+                    }
+                }
+            }
+        }
+
+        // Summary & Filter Bar
+        item {
+            val totalInBook = if (selectedBook == StudyBook.MD16) allMD16Favs.size else allHandbookFavs.size
+            val displayed = if (selectedBook == StudyBook.MD16) filteredMD16.size else filteredHandbook.size
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = if (selectedBook == StudyBook.MD16) {
+                        "已收藏 $totalInBook 小问（显示 $displayed）"
+                    } else {
+                        "已收藏 $totalInBook 考点（显示 $displayed）"
+                    },
+                    fontSize = 12.sp,
+                    color = palette.secondaryText
+                )
+                Spacer(Modifier.weight(1f))
+
+                if (selectedBook == StudyBook.MD16 && allMD16Favs.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(palette.accentSoft)
+                            .clickable {
+                                store.updateSettings { it.copy(audioLoopMode = AudioLoopMode.BOOKMARKED_ONLY) }
+                                val first = filteredMD16.firstOrNull() ?: allMD16Favs.firstOrNull()
+                                if (first != null) audioManager.play(first)
+                                onSwitchToAudioTab()
+                            }
+                            .padding(horizontal = 10.dp, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Headphones,
+                            contentDescription = null,
+                            tint = palette.accent,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            text = "听收藏题",
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = palette.accent
+                        )
+                    }
+                    Spacer(Modifier.width(8.dp))
+                }
+
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable { onlyUnmastered = !onlyUnmastered }
+                        .padding(horizontal = 4.dp, vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = if (onlyUnmastered) Icons.Filled.CheckBox else Icons.Filled.CheckBoxOutlineBlank,
+                        contentDescription = null,
+                        tint = if (onlyUnmastered) palette.accent else palette.secondaryText,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(Modifier.width(3.dp))
+                    Text(
+                        text = "未熟记",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (onlyUnmastered) palette.accent else palette.secondaryText
+                    )
+                }
+            }
+        }
+
+        if (selectedBook == StudyBook.MD16) {
+            if (allMD16Favs.isEmpty()) {
+                item {
+                    FavoritesEmptyCard(
+                        title = "还没有收藏魔笛 16 题",
+                        subtitle = "背诵时点击任意题目右上角 ★，即可集中收录到这里随时复背。",
+                        buttonTitle = "去浏览魔笛 16 题",
+                        onClick = onSwitchToMD16Tab
+                    )
+                }
+            } else if (filteredMD16.isEmpty()) {
+                item { FavoritesNoMatchCard(onlyUnmastered) { onlyUnmastered = false } }
+            } else {
+                items(filteredMD16, key = { it.id }) { sq ->
+                    val topic = store.repository.topic(sq.topicId)
+                    if (topic != null) {
+                        MD16FavoriteCard(
+                            topic = topic,
+                            subQuestion = sq,
+                            progress = store.progress(sq.id, studyState),
+                            onOpen = { onOpenMD16Topic(topic.id, sq.index) },
+                            onUnbookmark = { store.toggleBookmark(sq.id) }
+                        )
+                    }
+                }
+            }
+        } else {
+            if (allHandbookFavs.isEmpty()) {
+                item {
+                    FavoritesEmptyCard(
+                        title = "还没有收藏背诵手册考点",
+                        subtitle = "阅读考点时点击右上角 ★，即可集中收录到这里重点冲刺。",
+                        buttonTitle = "去浏览背诵手册",
+                        onClick = onSwitchToHandbookTab
+                    )
+                }
+            } else if (filteredHandbook.isEmpty()) {
+                item { FavoritesNoMatchCard(onlyUnmastered) { onlyUnmastered = false } }
+            } else {
+                items(filteredHandbook, key = { it.id }) { topic ->
+                    HandbookFavoriteCard(
+                        topic = topic,
+                        progress = handbookStore.progress(topic.id, handbookState),
+                        onOpen = { onOpenHandbookTopic(topic.id) },
+                        onUnbookmark = { handbookStore.toggleBookmark(topic.id) }
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MD16FavoriteCard(
+    topic: QuestionTopic,
+    subQuestion: SubQuestion,
+    progress: com.md16.politics.model.SubQuestionProgress,
+    onOpen: () -> Unit,
+    onUnbookmark: () -> Unit
+) {
+    val palette = LocalAppPalette.current
+    EditorialCard(cornerRadius = 15.dp, padding = 13.dp, onClick = onOpen) {
+        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    CapsuleBadge(
+                        text = topic.subjectCategory.shortName,
+                        backgroundColor = topic.subjectCategory.badgeColor
+                    )
+                    Text(
+                        text = subQuestion.shortCode,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = palette.primaryText
+                    )
+                    MasteryPill(progress.mastery)
+                }
+
+                Text(
+                    text = subQuestion.mindMapTitle,
+                    fontSize = 14.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = palette.primaryText
+                )
+
+                Text(
+                    text = topic.title,
+                    fontSize = 12.sp,
+                    color = palette.secondaryText,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+
+                if (progress.personalNote.isNotEmpty()) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Filled.EditNote,
+                            contentDescription = null,
+                            tint = palette.gold,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Spacer(Modifier.width(3.dp))
+                        Text(
+                            text = progress.personalNote,
+                            fontSize = 11.5.sp,
+                            color = palette.gold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+
+            Spacer(Modifier.width(8.dp))
+
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(30.dp)
+                        .clip(CircleShape)
+                        .background(palette.goldSoft)
+                        .clickable(onClick = onUnbookmark),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Star,
+                        contentDescription = "取消收藏",
+                        tint = palette.gold,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    contentDescription = null,
+                    tint = palette.secondaryText.copy(alpha = 0.6f),
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun HandbookFavoriteCard(
+    topic: HandbookTopic,
+    progress: com.md16.politics.model.SubQuestionProgress,
+    onOpen: () -> Unit,
+    onUnbookmark: () -> Unit
+) {
+    val palette = LocalAppPalette.current
+    val keyRed = Color(0xFFC62828)
+
+    EditorialCard(cornerRadius = 15.dp, padding = 13.dp, onClick = onOpen) {
+        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    CapsuleBadge(text = topic.subject, backgroundColor = topic.subjectCategory.badgeColor)
+                    Text(
+                        text = "考点 ${topic.number}",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = palette.primaryText
+                    )
+                    if (topic.isKeyTopic) {
+                        CapsuleBadge(text = "核心必背", backgroundColor = keyRed)
+                    }
+                    MasteryPill(progress.mastery)
+                }
+
+                Text(
+                    text = topic.title,
+                    fontSize = 14.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = if (topic.isKeyTopic) Color(0xFFB8262E) else palette.primaryText
+                )
+
+                Text(
+                    text = "${topic.points.size} 条要点 · ${topic.clozeCount} 个挖空词",
+                    fontSize = 11.5.sp,
+                    color = palette.secondaryText
+                )
+
+                if (progress.personalNote.isNotEmpty()) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Filled.EditNote,
+                            contentDescription = null,
+                            tint = palette.gold,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Spacer(Modifier.width(3.dp))
+                        Text(
+                            text = progress.personalNote,
+                            fontSize = 11.5.sp,
+                            color = palette.gold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+
+            Spacer(Modifier.width(8.dp))
+
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(30.dp)
+                        .clip(CircleShape)
+                        .background(palette.goldSoft)
+                        .clickable(onClick = onUnbookmark),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Star,
+                        contentDescription = "取消收藏",
+                        tint = palette.gold,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    contentDescription = null,
+                    tint = palette.secondaryText.copy(alpha = 0.6f),
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun FavoritesEmptyCard(
+    title: String,
+    subtitle: String,
+    buttonTitle: String,
+    onClick: () -> Unit
+) {
+    val palette = LocalAppPalette.current
+    EditorialCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 16.dp, padding = 24.dp) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(48.dp)
+                    .clip(CircleShape)
+                    .background(palette.goldSoft),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Star,
+                    contentDescription = null,
+                    tint = palette.gold,
+                    modifier = Modifier.size(26.dp)
+                )
+            }
+            Text(
+                text = title,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Bold,
+                color = palette.primaryText
+            )
+            Text(
+                text = subtitle,
+                fontSize = 12.5.sp,
+                color = palette.secondaryText,
+                textAlign = TextAlign.Center,
+                lineHeight = 18.sp
+            )
+            Text(
+                text = buttonTitle,
+                fontSize = 12.5.sp,
+                fontWeight = FontWeight.Bold,
+                color = Color.White,
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(palette.accent)
+                    .clickable(onClick = onClick)
+                    .padding(horizontal = 16.dp, vertical = 8.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun FavoritesNoMatchCard(
+    onlyUnmastered: Boolean,
+    onResetFilter: () -> Unit
+) {
+    val palette = LocalAppPalette.current
+    EditorialCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 16.dp, padding = 24.dp) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Filled.Search,
+                contentDescription = null,
+                tint = palette.secondaryText,
+                modifier = Modifier.size(28.dp)
+            )
+            Text(
+                text = "当前筛选条件下没有收藏题目",
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = palette.primaryText
+            )
+            if (onlyUnmastered) {
+                Text(
+                    text = "显示全部收藏",
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = palette.accent,
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .clickable(onClick = onResetFilter)
+                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                )
+            }
+        }
+    }
+}

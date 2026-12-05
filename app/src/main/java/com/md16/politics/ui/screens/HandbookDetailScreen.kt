@@ -51,6 +51,8 @@ import com.md16.politics.data.StudyStore
 import com.md16.politics.model.HandbookTopic
 import com.md16.politics.model.MasteryLevel
 import com.md16.politics.model.ReciteMode
+import com.md16.politics.ui.components.ClozeEditorSheet
+import com.md16.politics.ui.components.ClozeEditorTarget
 import com.md16.politics.ui.components.ClozeParagraphCard
 import com.md16.politics.ui.components.ReciteModeToolbar
 import com.md16.politics.ui.theme.CapsuleBadge
@@ -83,6 +85,7 @@ fun HandbookDetailScreen(
     var hideSignal by remember { mutableIntStateOf(0) }
     var showNoteDialog by remember { mutableStateOf(false) }
     var noteDraft by remember { mutableStateOf("") }
+    var clozeEditorTarget by remember { mutableStateOf<ClozeEditorTarget?>(null) }
     var toastMessage by remember { mutableStateOf<String?>(null) }
 
     val currentProgress = handbookStore.progress(currentTopic.id, handbookState)
@@ -217,7 +220,15 @@ fun HandbookDetailScreen(
                 }
 
                 // Points (silent recitation, no audio buttons)
-                itemsIndexed(currentTopic.points, key = { idx, pt -> "${currentTopic.id}_${idx}_${pt.stableId}" }) { _, pt ->
+                itemsIndexed(currentTopic.points, key = { idx, pt -> "${currentTopic.id}_${idx}_${pt.stableId}" }) { idx, pt ->
+                    val clozeKey = HandbookStore.clozeKey(currentTopic.id, idx)
+                    val effectiveKws = handbookStore.effectiveClozeKeywords(
+                        key = clozeKey,
+                        defaults = pt.clozeKeywords,
+                        useOnlyCustom = studyState.settings.useOnlyCustomCloze,
+                        snapshot = handbookState
+                    )
+                    val isCustom = handbookStore.hasCustomCloze(clozeKey, handbookState)
                     ClozeParagraphCard(
                         paragraph = pt.toAnswerParagraph(),
                         mode = reciteMode,
@@ -225,8 +236,19 @@ fun HandbookDetailScreen(
                         highlightKeywordsInFullMode = studyState.settings.highlightKeywordsInFullMode,
                         isCurrentlySpoken = false,
                         isRedKeyPoint = pt.isKeyPoint,
+                        activeKeywordsOverride = effectiveKws,
+                        isCustomizedCloze = isCustom,
                         revealSignal = revealSignal,
                         hideSignal = hideSignal,
+                        onEditCloze = {
+                            clozeEditorTarget = ClozeEditorTarget(
+                                key = clozeKey,
+                                title = currentTopic.shortCode,
+                                pointLabel = pt.label,
+                                text = pt.text,
+                                defaultKeywords = pt.clozeKeywords
+                            )
+                        },
                         onSpeakParagraph = null
                     )
                 }
@@ -368,6 +390,29 @@ fun HandbookDetailScreen(
                 handbookStore.updateNote(currentTopic.id, noteDraft.trim())
                 showNoteDialog = false
             }
+        )
+    }
+
+    val activeEditor = clozeEditorTarget
+    if (activeEditor != null) {
+        ClozeEditorSheet(
+            target = activeEditor,
+            initialKeywords = handbookStore.effectiveClozeKeywords(
+                key = activeEditor.key,
+                defaults = activeEditor.defaultKeywords,
+                useOnlyCustom = studyState.settings.useOnlyCustomCloze,
+                snapshot = handbookState
+            ),
+            store = studyStore,
+            onSave = { newKws ->
+                handbookStore.setCustomClozeKeywords(activeEditor.key, newKws)
+                showToast("已保存本段挖空（${newKws.size} 个词）")
+            },
+            onResetDefault = {
+                handbookStore.resetCustomCloze(activeEditor.key)
+                showToast("已恢复本段默认挖空")
+            },
+            onDismiss = { clozeEditorTarget = null }
         )
     }
 }

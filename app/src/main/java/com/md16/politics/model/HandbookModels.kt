@@ -71,5 +71,6 @@ data class HandbookTopic(
 @Serializable
 data class PersistedHandbookState(
     val progressById: Map<String, SubQuestionProgress> = emptyMap(),
-    val lastStudiedTopicId: String? = null
+    val lastStudiedTopicId: String? = null,
+    val customClozeByKey: Map<String, List<String>> = emptyMap()
 )

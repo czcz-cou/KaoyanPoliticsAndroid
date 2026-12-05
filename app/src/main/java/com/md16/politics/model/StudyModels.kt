@@ -150,14 +150,16 @@ data class AppSettings(
     val selectedVoiceId: String? = null,
     val audioScope: AudioPlayScope = AudioPlayScope.QUESTION_AND_ANSWER,
     val audioLoopMode: AudioLoopMode = AudioLoopMode.SEQUENTIAL_ALL,
-    val customTTS: CustomTTSConfig = CustomTTSConfig()
+    val customTTS: CustomTTSConfig = CustomTTSConfig(),
+    val useOnlyCustomCloze: Boolean = false
 )
 
 @Serializable
 data class PersistedStudyState(
     val progressById: Map<String, SubQuestionProgress> = emptyMap(),
     val settings: AppSettings = AppSettings(),
-    val lastStudiedSubQuestionId: String? = null
+    val lastStudiedSubQuestionId: String? = null,
+    val customClozeByKey: Map<String, List<String>> = emptyMap()
 )
 
 // MARK: - Offline Neural Audio Manifest Models

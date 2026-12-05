@@ -342,10 +342,17 @@ fun StatsSettingsScreen(
             Spacer(Modifier.height(6.dp))
 
             SettingsSwitchRow(
-                title = "全文模式高亮采分点",
-                subtitle = "精读时用底色标出阅卷核心得分词",
+                title = "全文模式高亮挖空词",
+                subtitle = "精读时用底色标出当前生效的挖空关键词",
                 checked = studyState.settings.highlightKeywordsInFullMode,
                 onCheckedChange = { checked -> store.updateSettings { it.copy(highlightKeywordsInFullMode = checked) } }
+            )
+
+            SettingsSwitchRow(
+                title = "仅显示我的自定义挖空",
+                subtitle = "开启后关闭系统默认高亮与默认挖空，由你在段落中自行划选挖空",
+                checked = studyState.settings.useOnlyCustomCloze,
+                onCheckedChange = { checked -> store.updateSettings { it.copy(useOnlyCustomCloze = checked) } }
             )
 
             SettingsSwitchRow(

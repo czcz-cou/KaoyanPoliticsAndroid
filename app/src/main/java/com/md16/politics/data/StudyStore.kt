@@ -103,11 +103,50 @@ class StudyStore(
         persist()
     }
 
-    fun resetAllProgress() {
+    fun hasCustomCloze(key: String, snapshot: PersistedStudyState = _state.value): Boolean =
+        snapshot.customClozeByKey.containsKey(key)
+
+    fun effectiveClozeKeywords(
+        key: String,
+        defaults: List<String>,
+        snapshot: PersistedStudyState = _state.value
+    ): List<String> {
+        snapshot.customClozeByKey[key]?.let { return it }
+        return if (snapshot.settings.useOnlyCustomCloze) emptyList() else defaults
+    }
+
+    fun setCustomClozeKeywords(key: String, keywords: List<String>) {
+        val cleaned = keywords.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
         _state.update { old ->
-            old.copy(progressById = emptyMap(), lastStudiedSubQuestionId = null)
+            val updated = old.customClozeByKey.toMutableMap()
+            updated[key] = cleaned
+            old.copy(customClozeByKey = updated)
         }
         persist()
+    }
+
+    fun resetCustomCloze(key: String) {
+        _state.update { old ->
+            val updated = old.customClozeByKey.toMutableMap()
+            updated.remove(key)
+            old.copy(customClozeByKey = updated)
+        }
+        persist()
+    }
+
+    fun resetAllProgress() {
+        _state.update { old ->
+            old.copy(
+                progressById = emptyMap(),
+                lastStudiedSubQuestionId = null,
+                customClozeByKey = emptyMap()
+            )
+        }
+        persist()
+    }
+
+    companion object {
+        fun clozeKey(subQuestionId: String, paragraphIndex: Int): String = "${subQuestionId}::p$paragraphIndex"
     }
 
     fun daysUntilExam(snapshot: PersistedStudyState = _state.value): Int {

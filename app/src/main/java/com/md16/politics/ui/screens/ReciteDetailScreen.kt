@@ -57,6 +57,8 @@ import com.md16.politics.data.StudyStore
 import com.md16.politics.model.MasteryLevel
 import com.md16.politics.model.QuestionTopic
 import com.md16.politics.model.ReciteMode
+import com.md16.politics.ui.components.ClozeEditorSheet
+import com.md16.politics.ui.components.ClozeEditorTarget
 import com.md16.politics.ui.components.ClozeParagraphCard
 import com.md16.politics.ui.components.MindMapCard
 import com.md16.politics.ui.components.ReciteModeToolbar
@@ -92,6 +94,7 @@ fun ReciteDetailScreen(
     var hideSignal by remember { mutableIntStateOf(0) }
     var showNoteDialog by remember { mutableStateOf(false) }
     var noteDraft by remember { mutableStateOf("") }
+    var clozeEditorTarget by remember { mutableStateOf<ClozeEditorTarget?>(null) }
     var toastMessage by remember { mutableStateOf<String?>(null) }
 
     val activeSub = topic.subQuestions.firstOrNull { it.index == selectedSubIndex }
@@ -347,14 +350,28 @@ fun ReciteDetailScreen(
                     val isSpokenNow = audioState.currentSubQuestion?.id == activeSub.id &&
                         audioState.isPlaying &&
                         audioState.currentParagraphIndex == idx
+                    val clozeKey = StudyStore.clozeKey(activeSub.id, idx)
+                    val effectiveKws = store.effectiveClozeKeywords(clozeKey, para.clozeKeywords, studyState)
+                    val isCustom = store.hasCustomCloze(clozeKey, studyState)
                     ClozeParagraphCard(
                         paragraph = para,
                         mode = reciteMode,
                         fontSizeScale = studyState.settings.fontSizeScale,
                         highlightKeywordsInFullMode = studyState.settings.highlightKeywordsInFullMode,
                         isCurrentlySpoken = isSpokenNow,
+                        activeKeywordsOverride = effectiveKws,
+                        isCustomizedCloze = isCustom,
                         revealSignal = revealSignal,
                         hideSignal = hideSignal,
+                        onEditCloze = {
+                            clozeEditorTarget = ClozeEditorTarget(
+                                key = clozeKey,
+                                title = activeSub.shortCode,
+                                pointLabel = para.pointLabel,
+                                text = para.text,
+                                defaultKeywords = para.clozeKeywords
+                            )
+                        },
                         onSpeakParagraph = {
                             audioManager.play(subQuestion = activeSub, startingAtParagraph = idx)
                         }
@@ -424,6 +441,24 @@ fun ReciteDetailScreen(
                 store.updateNote(activeSub.id, noteDraft.trim())
                 showNoteDialog = false
             }
+        )
+    }
+
+    val activeEditor = clozeEditorTarget
+    if (activeEditor != null) {
+        ClozeEditorSheet(
+            target = activeEditor,
+            initialKeywords = store.effectiveClozeKeywords(activeEditor.key, activeEditor.defaultKeywords, studyState),
+            store = store,
+            onSave = { newKws ->
+                store.setCustomClozeKeywords(activeEditor.key, newKws)
+                showToast("已保存本段挖空（${newKws.size} 个词）")
+            },
+            onResetDefault = {
+                store.resetCustomCloze(activeEditor.key)
+                showToast("已恢复本段默认挖空")
+            },
+            onDismiss = { clozeEditorTarget = null }
         )
     }
 }

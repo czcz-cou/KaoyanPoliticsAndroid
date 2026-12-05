@@ -23,6 +23,7 @@ import androidx.compose.material.icons.automirrored.filled.FormatListBulleted
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.AccountTree
+import androidx.compose.material.icons.filled.BorderColor
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.GraphicEq
@@ -361,10 +362,9 @@ private data class KeywordMatch(
     val keyword: String
 )
 
-private fun findKeywordMatches(paragraph: AnswerParagraph): List<KeywordMatch> {
-    val text = paragraph.text
+private fun findKeywordMatches(text: String, keywords: List<String>): List<KeywordMatch> {
     val matches = mutableListOf<KeywordMatch>()
-    paragraph.clozeKeywords.forEachIndexed { idx, kw ->
+    keywords.forEachIndexed { idx, kw ->
         if (kw.isNotEmpty()) {
             val start = text.indexOf(kw)
             if (start >= 0) {
@@ -392,18 +392,22 @@ fun ClozeParagraphCard(
     highlightKeywordsInFullMode: Boolean,
     isCurrentlySpoken: Boolean,
     isRedKeyPoint: Boolean = false,
+    activeKeywordsOverride: List<String>? = null,
+    isCustomizedCloze: Boolean = false,
     revealSignal: Int,
     hideSignal: Int,
+    onEditCloze: (() -> Unit)? = null,
     onSpeakParagraph: (() -> Unit)? = null
 ) {
     val palette = LocalAppPalette.current
     val haptics = LocalHapticFeedback.current
-    var revealedIndices by remember(paragraph.stableId, mode) { mutableStateOf(setOf<Int>()) }
+    val effectiveKeywords = activeKeywordsOverride ?: paragraph.clozeKeywords
+    var revealedIndices by remember(paragraph.stableId, mode, effectiveKeywords) { mutableStateOf(setOf<Int>()) }
     var isOutlineExpanded by remember(paragraph.stableId, mode) { mutableStateOf(false) }
 
     LaunchedEffect(revealSignal) {
         if (revealSignal > 0) {
-            revealedIndices = paragraph.clozeKeywords.indices.toSet()
+            revealedIndices = effectiveKeywords.indices.toSet()
             isOutlineExpanded = true
         }
     }
@@ -416,7 +420,7 @@ fun ClozeParagraphCard(
 
     val bodyFontSize = (16.5f * fontSizeScale).sp
     val bodyLineHeight = (27f * fontSizeScale).sp
-    val matches = remember(paragraph.stableId) { findKeywordMatches(paragraph) }
+    val matches = remember(paragraph.stableId, effectiveKeywords) { findKeywordMatches(paragraph.text, effectiveKeywords) }
     val keyRed = Color(0xFFC62828)
 
     EditorialCard(
@@ -480,10 +484,10 @@ fun ClozeParagraphCard(
 
             Spacer(Modifier.weight(1f))
 
-            if (mode == ReciteMode.CLOZE && paragraph.clozeKeywords.isNotEmpty()) {
-                val allRevealed = revealedIndices.size >= paragraph.clozeKeywords.size
+            if (mode == ReciteMode.CLOZE && effectiveKeywords.isNotEmpty()) {
+                val allRevealed = revealedIndices.size >= effectiveKeywords.size
                 Text(
-                    text = if (allRevealed) "重新遮住" else "揭晓(${revealedIndices.size}/${paragraph.clozeKeywords.size})",
+                    text = if (allRevealed) "重新遮住" else "揭晓(${revealedIndices.size}/${effectiveKeywords.size})",
                     fontSize = 11.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = palette.secondaryText,
@@ -495,11 +499,37 @@ fun ClozeParagraphCard(
                             revealedIndices = if (allRevealed) {
                                 emptySet()
                             } else {
-                                paragraph.clozeKeywords.indices.toSet()
+                                effectiveKeywords.indices.toSet()
                             }
                         }
                         .padding(horizontal = 8.dp, vertical = 4.dp)
                 )
+            }
+
+            if (onEditCloze != null) {
+                Spacer(Modifier.width(6.dp))
+                Row(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(if (isCustomizedCloze) palette.goldSoft else palette.accentSoft)
+                        .clickable(onClick = onEditCloze)
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.BorderColor,
+                        contentDescription = "自定义挖空",
+                        tint = if (isCustomizedCloze) palette.gold else palette.accent,
+                        modifier = Modifier.size(12.dp)
+                    )
+                    Spacer(Modifier.width(3.dp))
+                    Text(
+                        text = if (isCustomizedCloze) "已自定义" else "设挖空",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (isCustomizedCloze) palette.gold else palette.accent
+                    )
+                }
             }
 
             if (onSpeakParagraph != null) {
@@ -526,7 +556,7 @@ fun ClozeParagraphCard(
 
         when (mode) {
             ReciteMode.FULL -> {
-                val fullAnnotated = remember(paragraph.stableId, highlightKeywordsInFullMode, palette) {
+                val fullAnnotated = remember(paragraph.stableId, highlightKeywordsInFullMode, palette, matches) {
                     buildFullAnnotatedText(paragraph.text, if (highlightKeywordsInFullMode) matches else emptyList(), palette)
                 }
                 Text(
@@ -595,16 +625,38 @@ fun ClozeParagraphCard(
                     lineHeight = (29f * fontSizeScale).sp
                 )
                 Spacer(Modifier.height(6.dp))
-                Text(
-                    text = "轻点任意遮罩词块即可单独显隐采分点",
-                    fontSize = 11.sp,
-                    color = palette.secondaryText.copy(alpha = 0.8f)
-                )
+                if (effectiveKeywords.isEmpty()) {
+                    if (onEditCloze != null) {
+                        Row(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(palette.accentSoft)
+                                .clickable(onClick = onEditCloze)
+                                .padding(horizontal = 10.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.Filled.BorderColor, contentDescription = null, tint = palette.accent, modifier = Modifier.size(12.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text(
+                                text = "本段尚未设置挖空 · 点此自行划选挖空词",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = palette.accent
+                            )
+                        }
+                    }
+                } else {
+                    Text(
+                        text = "轻点任意遮罩词块即可单独显隐，点击右上角「设挖空」可自由修改",
+                        fontSize = 11.sp,
+                        color = palette.secondaryText.copy(alpha = 0.8f)
+                    )
+                }
             }
 
             ReciteMode.OUTLINE -> {
                 if (isOutlineExpanded) {
-                    val fullAnnotated = remember(paragraph.stableId, highlightKeywordsInFullMode, palette) {
+                    val fullAnnotated = remember(paragraph.stableId, highlightKeywordsInFullMode, palette, matches) {
                         buildFullAnnotatedText(paragraph.text, if (highlightKeywordsInFullMode) matches else emptyList(), palette)
                     }
                     Text(
@@ -658,7 +710,7 @@ fun ClozeParagraphCard(
                                 color = palette.primaryText
                             )
                             Text(
-                                text = "共 ${paragraph.text.length} 字 · 含 ${paragraph.clozeKeywords.size} 个核心采分点，轻点核对原文",
+                                text = "共 ${paragraph.text.length} 字 · 含 ${effectiveKeywords.size} 个挖空词，轻点核对原文",
                                 fontSize = 11.5.sp,
                                 color = palette.secondaryText
                             )

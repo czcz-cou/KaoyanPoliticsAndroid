@@ -3,6 +3,7 @@ package com.md16.politics.ui.screens
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,6 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -52,11 +54,13 @@ import com.md16.politics.audio.AudioPlaybackManager
 import com.md16.politics.data.HandbookStore
 import com.md16.politics.data.StudyStore
 import com.md16.politics.model.AudioLoopMode
+import com.md16.politics.model.HandbookSubject
 import com.md16.politics.model.HandbookTopic
 import com.md16.politics.model.MasteryLevel
 import com.md16.politics.model.QuestionTopic
 import com.md16.politics.model.StudyBook
 import com.md16.politics.model.SubQuestion
+import com.md16.politics.model.SubjectCategory
 import com.md16.politics.ui.theme.CapsuleBadge
 import com.md16.politics.ui.theme.EditorialCard
 import com.md16.politics.ui.theme.LocalAppPalette
@@ -79,6 +83,8 @@ fun FavoritesScreen(
     val handbookState by handbookStore.state.collectAsState()
 
     var selectedBook by rememberSaveable { mutableStateOf(StudyBook.MD16) }
+    var selectedMD16Subject by rememberSaveable { mutableStateOf<SubjectCategory?>(null) }
+    var selectedHandbookSubject by rememberSaveable { mutableStateOf<HandbookSubject?>(null) }
     var autoSelectedOnce by rememberSaveable { mutableStateOf(false) }
     var searchText by rememberSaveable { mutableStateOf("") }
     var onlyUnmastered by rememberSaveable { mutableStateOf(false) }
@@ -95,9 +101,14 @@ fun FavoritesScreen(
         }
     }
 
-    val filteredMD16 = remember(allMD16Favs, studyState, searchText, onlyUnmastered) {
+    val filteredMD16 = remember(allMD16Favs, studyState, selectedMD16Subject, searchText, onlyUnmastered) {
         val query = searchText.trim()
         allMD16Favs.filter { sq ->
+            if (selectedMD16Subject != null &&
+                store.repository.topic(sq.topicId)?.subjectCategory != selectedMD16Subject
+            ) {
+                return@filter false
+            }
             val prog = store.progress(sq.id, studyState)
             if (onlyUnmastered && prog.mastery == MasteryLevel.MASTERED) return@filter false
             if (query.isEmpty()) return@filter true
@@ -111,9 +122,12 @@ fun FavoritesScreen(
         }
     }
 
-    val filteredHandbook = remember(allHandbookFavs, handbookState, searchText, onlyUnmastered) {
+    val filteredHandbook = remember(allHandbookFavs, handbookState, selectedHandbookSubject, searchText, onlyUnmastered) {
         val query = searchText.trim()
         allHandbookFavs.filter { topic ->
+            if (selectedHandbookSubject != null && topic.subjectCategory != selectedHandbookSubject) {
+                return@filter false
+            }
             val prog = handbookStore.progress(topic.id, handbookState)
             if (onlyUnmastered && prog.mastery == MasteryLevel.MASTERED) return@filter false
             if (query.isEmpty()) return@filter true
@@ -216,6 +230,56 @@ fun FavoritesScreen(
             }
         }
 
+        // Subject Classification Filter Strip
+        item {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                if (selectedBook == StudyBook.MD16) {
+                    FilterChipPill(
+                        title = "全部 (${allMD16Favs.size})",
+                        selected = selectedMD16Subject == null,
+                        tint = palette.accent,
+                        onClick = { selectedMD16Subject = null }
+                    )
+                    SubjectCategory.entries.forEach { category ->
+                        val count = allMD16Favs.count {
+                            store.repository.topic(it.topicId)?.subjectCategory == category
+                        }
+                        FilterChipPill(
+                            title = "${category.shortName} ($count)",
+                            selected = selectedMD16Subject == category,
+                            tint = category.badgeColor,
+                            onClick = {
+                                selectedMD16Subject = if (selectedMD16Subject == category) null else category
+                            }
+                        )
+                    }
+                } else {
+                    FilterChipPill(
+                        title = "全部 (${allHandbookFavs.size})",
+                        selected = selectedHandbookSubject == null,
+                        tint = palette.accent,
+                        onClick = { selectedHandbookSubject = null }
+                    )
+                    HandbookSubject.entries.forEach { category ->
+                        val count = allHandbookFavs.count { it.subjectCategory == category }
+                        FilterChipPill(
+                            title = "${category.shortName} ($count)",
+                            selected = selectedHandbookSubject == category,
+                            tint = category.badgeColor,
+                            onClick = {
+                                selectedHandbookSubject = if (selectedHandbookSubject == category) null else category
+                            }
+                        )
+                    }
+                }
+            }
+        }
+
         // Summary & Filter Bar
         item {
             val totalInBook = if (selectedBook == StudyBook.MD16) allMD16Favs.size else allHandbookFavs.size
@@ -301,7 +365,15 @@ fun FavoritesScreen(
                     )
                 }
             } else if (filteredMD16.isEmpty()) {
-                item { FavoritesNoMatchCard(onlyUnmastered) { onlyUnmastered = false } }
+                item {
+                    FavoritesNoMatchCard(
+                        hasFilters = onlyUnmastered || selectedMD16Subject != null || searchText.isNotEmpty()
+                    ) {
+                        onlyUnmastered = false
+                        selectedMD16Subject = null
+                        searchText = ""
+                    }
+                }
             } else {
                 items(filteredMD16, key = { it.id }) { sq ->
                     val topic = store.repository.topic(sq.topicId)
@@ -327,7 +399,15 @@ fun FavoritesScreen(
                     )
                 }
             } else if (filteredHandbook.isEmpty()) {
-                item { FavoritesNoMatchCard(onlyUnmastered) { onlyUnmastered = false } }
+                item {
+                    FavoritesNoMatchCard(
+                        hasFilters = onlyUnmastered || selectedHandbookSubject != null || searchText.isNotEmpty()
+                    ) {
+                        onlyUnmastered = false
+                        selectedHandbookSubject = null
+                        searchText = ""
+                    }
+                }
             } else {
                 items(filteredHandbook, key = { it.id }) { topic ->
                     HandbookFavoriteCard(
@@ -591,7 +671,7 @@ private fun FavoritesEmptyCard(
 
 @Composable
 private fun FavoritesNoMatchCard(
-    onlyUnmastered: Boolean,
+    hasFilters: Boolean,
     onResetFilter: () -> Unit
 ) {
     val palette = LocalAppPalette.current
@@ -608,12 +688,12 @@ private fun FavoritesNoMatchCard(
                 modifier = Modifier.size(28.dp)
             )
             Text(
-                text = "当前筛选条件下没有收藏题目",
+                text = "当前分类或筛选条件下没有收藏题目",
                 fontSize = 14.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = palette.primaryText
             )
-            if (onlyUnmastered) {
+            if (hasFilters) {
                 Text(
                     text = "显示全部收藏",
                     fontSize = 12.5.sp,

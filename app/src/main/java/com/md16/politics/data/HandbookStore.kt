@@ -79,9 +79,45 @@ class HandbookStore(
         persist()
     }
 
+    fun hasCustomCloze(key: String, snapshot: PersistedHandbookState = _state.value): Boolean =
+        snapshot.customClozeByKey.containsKey(key)
+
+    fun effectiveClozeKeywords(
+        key: String,
+        defaults: List<String>,
+        useOnlyCustom: Boolean,
+        snapshot: PersistedHandbookState = _state.value
+    ): List<String> {
+        snapshot.customClozeByKey[key]?.let { return it }
+        return if (useOnlyCustom) emptyList() else defaults
+    }
+
+    fun setCustomClozeKeywords(key: String, keywords: List<String>) {
+        val cleaned = keywords.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        _state.update { old ->
+            val updated = old.customClozeByKey.toMutableMap()
+            updated[key] = cleaned
+            old.copy(customClozeByKey = updated)
+        }
+        persist()
+    }
+
+    fun resetCustomCloze(key: String) {
+        _state.update { old ->
+            val updated = old.customClozeByKey.toMutableMap()
+            updated.remove(key)
+            old.copy(customClozeByKey = updated)
+        }
+        persist()
+    }
+
     fun resetAllProgress() {
         _state.update { PersistedHandbookState() }
         persist()
+    }
+
+    companion object {
+        fun clozeKey(topicId: String, pointIndex: Int): String = "${topicId}::p$pointIndex"
     }
 
     fun bookmarkedTopics(snapshot: PersistedHandbookState = _state.value): List<HandbookTopic> =

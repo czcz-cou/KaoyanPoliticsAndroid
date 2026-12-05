@@ -71,20 +71,24 @@ jobs:
           set -e
           APK_SRC=$(find app/build/outputs/apk/release -name "*.apk" | head -n 1)
           test -f "$APK_SRC"
-          cp "$APK_SRC" KaoyanPolitics-v2.3.0-release.apk
-          ls -lh KaoyanPolitics-v2.3.0-release.apk
+          cp "$APK_SRC" KaoyanPolitics-v2.4.0-release.apk
+          ls -lh KaoyanPolitics-v2.4.0-release.apk
           python3 - <<'EOF'
           import zipfile, json
-          with zipfile.ZipFile("KaoyanPolitics-v2.3.0-release.apk") as z:
+          with zipfile.ZipFile("KaoyanPolitics-v2.4.0-release.apk") as z:
               names = z.namelist()
               q = json.loads(z.read("assets/QuestionsData.json"))
               h = json.loads(z.read("assets/HandbookData.json"))
+              x = json.loads(z.read("assets/XiFocusData.json"))
               m = json.loads(z.read("assets/OfflineAudio/manifest.json"))
               m4as = [n for n in names if n.startswith("assets/OfflineAudio/") and n.endswith(".m4a")]
               stored = [n for n in m4as if z.getinfo(n).compress_type == zipfile.ZIP_STORED]
-              print(f"Verified APK: {len(q['topics'])} MD16 topics, {len(h['topics'])} Handbook topics, {len(m4as)} .m4a ({len(stored)} stored), {len(m['voices'])} voices")
+              x_pts = sum(len(t["points"]) for t in x["topics"])
+              print(f"Verified APK: {len(q['topics'])} MD16 topics, {len(h['topics'])} Handbook topics, {len(x['topics'])} XiFocus topics ({x_pts} pts), {len(m4as)} .m4a ({len(stored)} stored), {len(m['voices'])} voices")
               assert len(q["topics"]) == 16
               assert len(h["topics"]) == 55
+              assert len(x["topics"]) == 19
+              assert x_pts == 67
               assert len(m4as) == 64
               assert len(stored) == 64
           EOF
@@ -93,19 +97,19 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: KaoyanPolitics-release-apk
-          path: KaoyanPolitics-v2.3.0-release.apk
+          path: KaoyanPolitics-v2.4.0-release.apk
           retention-days: 90
 
-      - name: Publish APK to GitHub Release v2.3.0
+      - name: Publish APK to GitHub Release v2.4.0
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -e
-          if gh release view v2.3.0 --repo "${{ github.repository }}" >/dev/null 2>&1; then
-            gh release upload v2.3.0 KaoyanPolitics-v2.3.0-release.apk --clobber --repo "${{ github.repository }}"
+          if gh release view v2.4.0 --repo "${{ github.repository }}" >/dev/null 2>&1; then
+            gh release upload v2.4.0 KaoyanPolitics-v2.4.0-release.apk --clobber --repo "${{ github.repository }}"
           else
-            gh release create v2.3.0 KaoyanPolitics-v2.3.0-release.apk \
+            gh release create v2.4.0 KaoyanPolitics-v2.4.0-release.apk \
               --repo "${{ github.repository }}" \
-              --title "考研政治背诵 Android v2.3.0" \
-              --notes "新增收藏夹学科分类快速筛选（马原/习思想/史纲/思修/当代 & 马原/习概/毛史/思法/当代）+ 支持自由划选与管理自定义挖空（可全局关闭系统默认高亮/挖空）。"
+              --title "考研政治背诵 Android v2.4.0" \
+              --notes "新增独立「习思想」重点整理栏目（11 大板块 · 19 专题 · 67 条高频要点，与魔笛16题、背诵手册完全隔离存储），升级底部 6 栏独立导航、三书独立收藏夹与独立进度统计。"
           fi

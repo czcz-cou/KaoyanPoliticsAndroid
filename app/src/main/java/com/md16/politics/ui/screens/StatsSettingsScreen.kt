@@ -57,16 +57,19 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.md16.politics.audio.AudioPlaybackManager
 import com.md16.politics.data.HandbookStore
 import com.md16.politics.data.StudyStore
+import com.md16.politics.data.XiFocusStore
 import com.md16.politics.model.AppThemePreference
 import com.md16.politics.model.HandbookSubject
 import com.md16.politics.model.MasteryLevel
 import com.md16.politics.model.StudyBook
 import com.md16.politics.model.SubjectCategory
+import com.md16.politics.model.XiFocusSection
 import com.md16.politics.ui.theme.EditorialCard
 import com.md16.politics.ui.theme.LocalAppPalette
 import java.time.LocalDate
@@ -76,6 +79,7 @@ import kotlin.math.roundToInt
 fun StatsSettingsScreen(
     store: StudyStore,
     handbookStore: HandbookStore,
+    xiFocusStore: XiFocusStore,
     audioManager: AudioPlaybackManager,
     hasMiniPlayer: Boolean
 ) {
@@ -83,6 +87,7 @@ fun StatsSettingsScreen(
     val context = LocalContext.current
     val studyState by store.state.collectAsState()
     val handbookState by handbookStore.state.collectAsState()
+    val xiState by xiFocusStore.state.collectAsState()
     val audioState by audioManager.uiState.collectAsState()
 
     var selectedBook by rememberSaveable { mutableStateOf(StudyBook.MD16) }
@@ -90,15 +95,43 @@ fun StatsSettingsScreen(
     var showCustomTTSSettings by remember { mutableStateOf(false) }
     var showResetMD16Confirm by remember { mutableStateOf(false) }
     var showResetHandbookConfirm by remember { mutableStateOf(false) }
+    var showResetXiFocusConfirm by remember { mutableStateOf(false) }
 
-    val isMD16 = selectedBook == StudyBook.MD16
-    val ratio = if (isMD16) store.overallProgressRatio(studyState) else handbookStore.overallProgressRatio(handbookState)
-    val mastered = if (isMD16) store.countByMastery(MasteryLevel.MASTERED, studyState) else handbookStore.countByMastery(MasteryLevel.MASTERED, handbookState)
-    val familiar = if (isMD16) store.countByMastery(MasteryLevel.FAMILIAR, studyState) else handbookStore.countByMastery(MasteryLevel.FAMILIAR, handbookState)
-    val learning = if (isMD16) store.countByMastery(MasteryLevel.LEARNING, studyState) else handbookStore.countByMastery(MasteryLevel.LEARNING, handbookState)
-    val unstarted = if (isMD16) store.countByMastery(MasteryLevel.UNSTARTED, studyState) else handbookStore.countByMastery(MasteryLevel.UNSTARTED, handbookState)
-    val totalCount = if (isMD16) store.repository.allSubQuestions.size else handbookStore.repository.topics.size
-    val bookmarkedCount = if (isMD16) store.bookmarkedSubQuestions(studyState).size else handbookStore.bookmarkedTopics(handbookState).size
+    val ratio = when (selectedBook) {
+        StudyBook.MD16 -> store.overallProgressRatio(studyState)
+        StudyBook.HANDBOOK -> handbookStore.overallProgressRatio(handbookState)
+        StudyBook.XI_FOCUS -> xiFocusStore.overallProgressRatio(xiState)
+    }
+    val mastered = when (selectedBook) {
+        StudyBook.MD16 -> store.countByMastery(MasteryLevel.MASTERED, studyState)
+        StudyBook.HANDBOOK -> handbookStore.countByMastery(MasteryLevel.MASTERED, handbookState)
+        StudyBook.XI_FOCUS -> xiFocusStore.countByMastery(MasteryLevel.MASTERED, xiState)
+    }
+    val familiar = when (selectedBook) {
+        StudyBook.MD16 -> store.countByMastery(MasteryLevel.FAMILIAR, studyState)
+        StudyBook.HANDBOOK -> handbookStore.countByMastery(MasteryLevel.FAMILIAR, handbookState)
+        StudyBook.XI_FOCUS -> xiFocusStore.countByMastery(MasteryLevel.FAMILIAR, xiState)
+    }
+    val learning = when (selectedBook) {
+        StudyBook.MD16 -> store.countByMastery(MasteryLevel.LEARNING, studyState)
+        StudyBook.HANDBOOK -> handbookStore.countByMastery(MasteryLevel.LEARNING, handbookState)
+        StudyBook.XI_FOCUS -> xiFocusStore.countByMastery(MasteryLevel.LEARNING, xiState)
+    }
+    val unstarted = when (selectedBook) {
+        StudyBook.MD16 -> store.countByMastery(MasteryLevel.UNSTARTED, studyState)
+        StudyBook.HANDBOOK -> handbookStore.countByMastery(MasteryLevel.UNSTARTED, handbookState)
+        StudyBook.XI_FOCUS -> xiFocusStore.countByMastery(MasteryLevel.UNSTARTED, xiState)
+    }
+    val totalCount = when (selectedBook) {
+        StudyBook.MD16 -> store.repository.allSubQuestions.size
+        StudyBook.HANDBOOK -> handbookStore.repository.topics.size
+        StudyBook.XI_FOCUS -> xiFocusStore.repository.topics.size
+    }
+    val bookmarkedCount = when (selectedBook) {
+        StudyBook.MD16 -> store.bookmarkedSubQuestions(studyState).size
+        StudyBook.HANDBOOK -> handbookStore.bookmarkedTopics(handbookState).size
+        StudyBook.XI_FOCUS -> xiFocusStore.bookmarkedTopics(xiState).size
+    }
 
     Column(
         modifier = Modifier
@@ -120,8 +153,8 @@ fun StatsSettingsScreen(
             color = palette.primaryText
         )
 
-        // Book switcher
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        // 3-Way Book Switcher
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
             StudyBook.entries.forEach { book ->
                 val selected = selectedBook == book
                 val shape = RoundedCornerShape(11.dp)
@@ -132,24 +165,31 @@ fun StatsSettingsScreen(
                         .background(if (selected) palette.accent else palette.surface)
                         .border(0.9.dp, if (selected) palette.accent else palette.border, shape)
                         .clickable { selectedBook = book }
-                        .padding(vertical = 9.dp),
+                        .padding(vertical = 9.dp, horizontal = 4.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = if (book == StudyBook.MD16) "魔笛16题进度" else "背诵手册进度",
-                        fontSize = 13.5.sp,
+                        text = book.statsShortTitle,
+                        fontSize = 12.5.sp,
                         fontWeight = FontWeight.Bold,
-                        color = if (selected) Color.White else palette.primaryText
+                        color = if (selected) Color.White else palette.primaryText,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
         }
 
         // Countdown & Mastery Hero Card
-        val heroGradient = if (isMD16) {
-            listOf(Color(0xFF9C1F27), Color(0xFFC63A32))
-        } else {
-            listOf(Color(0xFF1E517B), Color(0xFF2E74A6))
+        val heroGradient = when (selectedBook) {
+            StudyBook.MD16 -> listOf(Color(0xFF9C1F27), Color(0xFFC63A32))
+            StudyBook.HANDBOOK -> listOf(Color(0xFF1E517B), Color(0xFF2E74A6))
+            StudyBook.XI_FOCUS -> listOf(Color(0xFF8A3B12), Color(0xFFC05621))
+        }
+        val heroTitle = when (selectedBook) {
+            StudyBook.MD16 -> "魔笛 16 题 · 掌握总览"
+            StudyBook.HANDBOOK -> "决战考前必背手册 · 掌握总览"
+            StudyBook.XI_FOCUS -> "习思想重点整理 · 掌握总览"
         }
         Row(
             modifier = Modifier
@@ -161,7 +201,7 @@ fun StatsSettingsScreen(
         ) {
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                 Text(
-                    text = if (isMD16) "魔笛 16 题 · 掌握总览" else "决战考前必背手册 · 掌握总览",
+                    text = heroTitle,
                     fontSize = 11.5.sp,
                     fontWeight = FontWeight.Bold,
                     color = Color.White.copy(alpha = 0.94f),
@@ -236,13 +276,17 @@ fun StatsSettingsScreen(
             StatPill("未标记", unstarted, palette.secondaryText, Modifier.weight(1f))
         }
 
-        // Five-Subject Progress Bars
+        // Category Progress Bars
         EditorialCard(cornerRadius = 16.dp, padding = 14.dp) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Filled.GridView, contentDescription = null, tint = palette.primaryText, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(6.dp))
                 Text(
-                    text = if (isMD16) "魔笛16题 · 五科掌握分布（共 32 小问）" else "背诵手册 · 五科掌握分布（共 55 考点）",
+                    text = when (selectedBook) {
+                        StudyBook.MD16 -> "魔笛16题 · 五科掌握分布（共 32 小问）"
+                        StudyBook.HANDBOOK -> "背诵手册 · 五科掌握分布（共 55 考点）"
+                        StudyBook.XI_FOCUS -> "习思想重点 · 11 板块掌握分布（共 ${xiFocusStore.repository.topics.size} 专题）"
+                    },
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Bold,
                     color = palette.primaryText
@@ -250,25 +294,41 @@ fun StatsSettingsScreen(
             }
             Spacer(Modifier.height(12.dp))
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (isMD16) {
-                    SubjectCategory.entries.forEach { cat ->
-                        val info = store.subjectProgress(cat, studyState)
-                        SubjectProgressBarRow(
-                            name = cat.fullName,
-                            color = cat.badgeColor,
-                            detail = "熟记 ${info.mastered}/${info.total} 小问",
-                            ratio = info.ratio
-                        )
+                when (selectedBook) {
+                    StudyBook.MD16 -> {
+                        SubjectCategory.entries.forEach { cat ->
+                            val info = store.subjectProgress(cat, studyState)
+                            SubjectProgressBarRow(
+                                name = cat.fullName,
+                                color = cat.badgeColor,
+                                detail = "熟记 ${info.mastered}/${info.total} 小问",
+                                ratio = info.ratio
+                            )
+                        }
                     }
-                } else {
-                    HandbookSubject.entries.forEach { cat ->
-                        val info = handbookStore.subjectProgress(cat, handbookState)
-                        SubjectProgressBarRow(
-                            name = cat.fullName,
-                            color = cat.badgeColor,
-                            detail = "熟记 ${info.mastered}/${info.total} 考点",
-                            ratio = info.ratio
-                        )
+
+                    StudyBook.HANDBOOK -> {
+                        HandbookSubject.entries.forEach { cat ->
+                            val info = handbookStore.subjectProgress(cat, handbookState)
+                            SubjectProgressBarRow(
+                                name = cat.fullName,
+                                color = cat.badgeColor,
+                                detail = "熟记 ${info.mastered}/${info.total} 考点",
+                                ratio = info.ratio
+                            )
+                        }
+                    }
+
+                    StudyBook.XI_FOCUS -> {
+                        XiFocusSection.entries.forEach { sec ->
+                            val info = xiFocusStore.sectionProgress(sec, xiState)
+                            SubjectProgressBarRow(
+                                name = sec.fullName,
+                                color = sec.badgeColor,
+                                detail = "熟记 ${info.mastered}/${info.total} 专题",
+                                ratio = info.ratio
+                            )
+                        }
                     }
                 }
             }
@@ -463,10 +523,11 @@ fun StatsSettingsScreen(
             }
         }
 
-        // Separate Reset Buttons
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            ResetDangerButton("重置魔笛16题", Modifier.weight(1f)) { showResetMD16Confirm = true }
-            ResetDangerButton("重置背诵手册", Modifier.weight(1f)) { showResetHandbookConfirm = true }
+        // Separate 3-Book Reset Buttons
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ResetDangerButton("重置16题", Modifier.weight(1f)) { showResetMD16Confirm = true }
+            ResetDangerButton("重置手册", Modifier.weight(1f)) { showResetHandbookConfirm = true }
+            ResetDangerButton("重置习思想", Modifier.weight(1f)) { showResetXiFocusConfirm = true }
         }
     }
 
@@ -495,7 +556,7 @@ fun StatsSettingsScreen(
             onDismissRequest = { showResetMD16Confirm = false },
             containerColor = palette.surface,
             title = { Text("确认重置「魔笛16题」背诵进度？", fontWeight = FontWeight.Bold, color = palette.primaryText) },
-            text = { Text("仅清空魔笛16题（32小问）的掌握状态、收藏与笔记，不影响背诵手册。", color = palette.secondaryText) },
+            text = { Text("仅清空魔笛16题（32小问）的掌握状态、收藏、挖空与笔记，不影响背诵手册和习思想重点。", color = palette.secondaryText) },
             confirmButton = {
                 TextButton(onClick = {
                     store.resetAllProgress()
@@ -517,7 +578,7 @@ fun StatsSettingsScreen(
             onDismissRequest = { showResetHandbookConfirm = false },
             containerColor = palette.surface,
             title = { Text("确认重置「背诵手册」背诵进度？", fontWeight = FontWeight.Bold, color = palette.primaryText) },
-            text = { Text("仅清空背诵手册（55考点）的掌握状态、收藏与笔记，不影响魔笛16题。", color = palette.secondaryText) },
+            text = { Text("仅清空背诵手册（55考点）的掌握状态、收藏、挖空与笔记，不影响魔笛16题和习思想重点。", color = palette.secondaryText) },
             confirmButton = {
                 TextButton(onClick = {
                     handbookStore.resetAllProgress()
@@ -528,6 +589,28 @@ fun StatsSettingsScreen(
             },
             dismissButton = {
                 TextButton(onClick = { showResetHandbookConfirm = false }) {
+                    Text("取消", color = palette.secondaryText)
+                }
+            }
+        )
+    }
+
+    if (showResetXiFocusConfirm) {
+        AlertDialog(
+            onDismissRequest = { showResetXiFocusConfirm = false },
+            containerColor = palette.surface,
+            title = { Text("确认重置「习思想重点」背诵进度？", fontWeight = FontWeight.Bold, color = palette.primaryText) },
+            text = { Text("仅清空习思想重点（19专题）的掌握状态、收藏、挖空与笔记，不影响魔笛16题和背诵手册。", color = palette.secondaryText) },
+            confirmButton = {
+                TextButton(onClick = {
+                    xiFocusStore.resetAllProgress()
+                    showResetXiFocusConfirm = false
+                }) {
+                    Text("确认清空", color = Color(0xFFD94141), fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showResetXiFocusConfirm = false }) {
                     Text("取消", color = palette.secondaryText)
                 }
             }
@@ -616,12 +699,19 @@ private fun ResetDangerButton(title: String, modifier: Modifier = Modifier, onCl
             .background(palette.surface)
             .border(1.dp, dangerRed.copy(alpha = 0.35f), shape)
             .clickable(onClick = onClick)
-            .padding(vertical = 11.dp),
+            .padding(vertical = 11.dp, horizontal = 4.dp),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(Icons.Filled.Refresh, contentDescription = null, tint = dangerRed, modifier = Modifier.size(15.dp))
-        Spacer(Modifier.width(4.dp))
-        Text(title, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = dangerRed)
+        Icon(Icons.Filled.Refresh, contentDescription = null, tint = dangerRed, modifier = Modifier.size(14.dp))
+        Spacer(Modifier.width(3.dp))
+        Text(
+            text = title,
+            fontSize = 11.5.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = dangerRed,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }

@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -23,8 +22,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.automirrored.filled.MenuBook
-import androidx.compose.material.icons.filled.Book
 import androidx.compose.material.icons.filled.CheckBox
 import androidx.compose.material.icons.filled.CheckBoxOutlineBlank
 import androidx.compose.material.icons.filled.EditNote
@@ -53,6 +50,7 @@ import androidx.compose.ui.unit.sp
 import com.md16.politics.audio.AudioPlaybackManager
 import com.md16.politics.data.HandbookStore
 import com.md16.politics.data.StudyStore
+import com.md16.politics.data.XiFocusStore
 import com.md16.politics.model.AudioLoopMode
 import com.md16.politics.model.HandbookSubject
 import com.md16.politics.model.HandbookTopic
@@ -61,6 +59,8 @@ import com.md16.politics.model.QuestionTopic
 import com.md16.politics.model.StudyBook
 import com.md16.politics.model.SubQuestion
 import com.md16.politics.model.SubjectCategory
+import com.md16.politics.model.XiFocusSection
+import com.md16.politics.model.XiFocusTopic
 import com.md16.politics.ui.theme.CapsuleBadge
 import com.md16.politics.ui.theme.EditorialCard
 import com.md16.politics.ui.theme.LocalAppPalette
@@ -70,33 +70,43 @@ import com.md16.politics.ui.theme.MasteryPill
 fun FavoritesScreen(
     store: StudyStore,
     handbookStore: HandbookStore,
+    xiFocusStore: XiFocusStore,
     audioManager: AudioPlaybackManager,
     hasMiniPlayer: Boolean,
     onOpenMD16Topic: (topicId: Int, subIndex: Int) -> Unit,
     onOpenHandbookTopic: (topicId: String) -> Unit,
+    onOpenXiFocusTopic: (topicId: String) -> Unit,
     onSwitchToMD16Tab: () -> Unit,
     onSwitchToHandbookTab: () -> Unit,
+    onSwitchToXiFocusTab: () -> Unit,
     onSwitchToAudioTab: () -> Unit
 ) {
     val palette = LocalAppPalette.current
     val studyState by store.state.collectAsState()
     val handbookState by handbookStore.state.collectAsState()
+    val xiState by xiFocusStore.state.collectAsState()
 
     var selectedBook by rememberSaveable { mutableStateOf(StudyBook.MD16) }
     var selectedMD16Subject by rememberSaveable { mutableStateOf<SubjectCategory?>(null) }
     var selectedHandbookSubject by rememberSaveable { mutableStateOf<HandbookSubject?>(null) }
+    var selectedXiSection by rememberSaveable { mutableStateOf<XiFocusSection?>(null) }
     var autoSelectedOnce by rememberSaveable { mutableStateOf(false) }
     var searchText by rememberSaveable { mutableStateOf("") }
     var onlyUnmastered by rememberSaveable { mutableStateOf(false) }
 
     val allMD16Favs = remember(studyState) { store.bookmarkedSubQuestions(studyState) }
     val allHandbookFavs = remember(handbookState) { handbookStore.bookmarkedTopics(handbookState) }
+    val allXiFavs = remember(xiState) { xiFocusStore.bookmarkedTopics(xiState) }
 
     LaunchedEffect(Unit) {
         if (!autoSelectedOnce) {
             autoSelectedOnce = true
-            if (allMD16Favs.isEmpty() && allHandbookFavs.isNotEmpty()) {
-                selectedBook = StudyBook.HANDBOOK
+            if (allMD16Favs.isEmpty()) {
+                if (allHandbookFavs.isNotEmpty()) {
+                    selectedBook = StudyBook.HANDBOOK
+                } else if (allXiFavs.isNotEmpty()) {
+                    selectedBook = StudyBook.XI_FOCUS
+                }
             }
         }
     }
@@ -141,6 +151,26 @@ fun FavoritesScreen(
         }
     }
 
+    val filteredXiFocus = remember(allXiFavs, xiState, selectedXiSection, searchText, onlyUnmastered) {
+        val query = searchText.trim()
+        allXiFavs.filter { topic ->
+            if (selectedXiSection != null && topic.sectionCategory != selectedXiSection) {
+                return@filter false
+            }
+            val prog = xiFocusStore.progress(topic.id, xiState)
+            if (onlyUnmastered && prog.mastery == MasteryLevel.MASTERED) return@filter false
+            if (query.isEmpty()) return@filter true
+            topic.title.contains(query, ignoreCase = true) ||
+                topic.section.contains(query, ignoreCase = true) ||
+                topic.sectionTitle.contains(query, ignoreCase = true) ||
+                topic.shortCode.contains(query, ignoreCase = true) ||
+                prog.personalNote.contains(query, ignoreCase = true) ||
+                topic.points.any {
+                    it.label.contains(query, ignoreCase = true) || it.text.contains(query, ignoreCase = true)
+                }
+        }
+    }
+
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
@@ -166,19 +196,23 @@ fun FavoritesScreen(
             SearchField(
                 value = searchText,
                 onValueChange = { searchText = it },
-                placeholder = "在收藏中搜索题目、考点或笔记…"
+                placeholder = "在收藏中搜索题目、专题或笔记…"
             )
         }
 
-        // Strict Book Separator Switcher
+        // Strict 3-Way Book Separator Switcher
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(7.dp)
             ) {
                 StudyBook.entries.forEach { book ->
                     val isSelected = selectedBook == book
-                    val count = if (book == StudyBook.MD16) allMD16Favs.size else allHandbookFavs.size
+                    val count = when (book) {
+                        StudyBook.MD16 -> allMD16Favs.size
+                        StudyBook.HANDBOOK -> allHandbookFavs.size
+                        StudyBook.XI_FOCUS -> allXiFavs.size
+                    }
                     val shape = RoundedCornerShape(12.dp)
                     Row(
                         modifier = Modifier
@@ -187,27 +221,22 @@ fun FavoritesScreen(
                             .background(if (isSelected) palette.accent else palette.surface)
                             .border(1.dp, if (isSelected) palette.accent else palette.border, shape)
                             .clickable { selectedBook = book }
-                            .padding(vertical = 10.dp),
+                            .padding(vertical = 10.dp, horizontal = 4.dp),
                         horizontalArrangement = Arrangement.Center,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(
-                            imageVector = if (book == StudyBook.MD16) Icons.AutoMirrored.Filled.MenuBook else Icons.Filled.Book,
-                            contentDescription = null,
-                            tint = if (isSelected) Color.White else palette.primaryText,
-                            modifier = Modifier.size(15.dp)
-                        )
-                        Spacer(Modifier.width(5.dp))
                         Text(
                             text = book.title,
-                            fontSize = 14.sp,
+                            fontSize = 12.5.sp,
                             fontWeight = FontWeight.Bold,
-                            color = if (isSelected) Color.White else palette.primaryText
+                            color = if (isSelected) Color.White else palette.primaryText,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
-                        Spacer(Modifier.width(6.dp))
+                        Spacer(Modifier.width(4.dp))
                         Text(
                             text = "$count",
-                            fontSize = 11.sp,
+                            fontSize = 10.5.sp,
                             fontWeight = FontWeight.Bold,
                             color = when {
                                 isSelected -> palette.accent
@@ -223,14 +252,14 @@ fun FavoritesScreen(
                                         else -> palette.elevatedSurface
                                     }
                                 )
-                                .padding(horizontal = 6.dp, vertical = 1.5.dp)
+                                .padding(horizontal = 5.5.dp, vertical = 1.5.dp)
                         )
                     }
                 }
             }
         }
 
-        // Subject Classification Filter Strip
+        // Category Classification Filter Strip
         item {
             Row(
                 modifier = Modifier
@@ -238,43 +267,67 @@ fun FavoritesScreen(
                     .horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                if (selectedBook == StudyBook.MD16) {
-                    FilterChipPill(
-                        title = "全部 (${allMD16Favs.size})",
-                        selected = selectedMD16Subject == null,
-                        tint = palette.accent,
-                        onClick = { selectedMD16Subject = null }
-                    )
-                    SubjectCategory.entries.forEach { category ->
-                        val count = allMD16Favs.count {
-                            store.repository.topic(it.topicId)?.subjectCategory == category
+                when (selectedBook) {
+                    StudyBook.MD16 -> {
+                        FilterChipPill(
+                            title = "全部 (${allMD16Favs.size})",
+                            selected = selectedMD16Subject == null,
+                            tint = palette.accent,
+                            onClick = { selectedMD16Subject = null }
+                        )
+                        SubjectCategory.entries.forEach { category ->
+                            val count = allMD16Favs.count {
+                                store.repository.topic(it.topicId)?.subjectCategory == category
+                            }
+                            FilterChipPill(
+                                title = "${category.shortName} ($count)",
+                                selected = selectedMD16Subject == category,
+                                tint = category.badgeColor,
+                                onClick = {
+                                    selectedMD16Subject = if (selectedMD16Subject == category) null else category
+                                }
+                            )
                         }
-                        FilterChipPill(
-                            title = "${category.shortName} ($count)",
-                            selected = selectedMD16Subject == category,
-                            tint = category.badgeColor,
-                            onClick = {
-                                selectedMD16Subject = if (selectedMD16Subject == category) null else category
-                            }
-                        )
                     }
-                } else {
-                    FilterChipPill(
-                        title = "全部 (${allHandbookFavs.size})",
-                        selected = selectedHandbookSubject == null,
-                        tint = palette.accent,
-                        onClick = { selectedHandbookSubject = null }
-                    )
-                    HandbookSubject.entries.forEach { category ->
-                        val count = allHandbookFavs.count { it.subjectCategory == category }
+
+                    StudyBook.HANDBOOK -> {
                         FilterChipPill(
-                            title = "${category.shortName} ($count)",
-                            selected = selectedHandbookSubject == category,
-                            tint = category.badgeColor,
-                            onClick = {
-                                selectedHandbookSubject = if (selectedHandbookSubject == category) null else category
-                            }
+                            title = "全部 (${allHandbookFavs.size})",
+                            selected = selectedHandbookSubject == null,
+                            tint = palette.accent,
+                            onClick = { selectedHandbookSubject = null }
                         )
+                        HandbookSubject.entries.forEach { category ->
+                            val count = allHandbookFavs.count { it.subjectCategory == category }
+                            FilterChipPill(
+                                title = "${category.shortName} ($count)",
+                                selected = selectedHandbookSubject == category,
+                                tint = category.badgeColor,
+                                onClick = {
+                                    selectedHandbookSubject = if (selectedHandbookSubject == category) null else category
+                                }
+                            )
+                        }
+                    }
+
+                    StudyBook.XI_FOCUS -> {
+                        FilterChipPill(
+                            title = "全部 (${allXiFavs.size})",
+                            selected = selectedXiSection == null,
+                            tint = palette.accent,
+                            onClick = { selectedXiSection = null }
+                        )
+                        XiFocusSection.entries.forEach { section ->
+                            val count = allXiFavs.count { it.sectionCategory == section }
+                            FilterChipPill(
+                                title = "${section.shortName} ($count)",
+                                selected = selectedXiSection == section,
+                                tint = section.badgeColor,
+                                onClick = {
+                                    selectedXiSection = if (selectedXiSection == section) null else section
+                                }
+                            )
+                        }
                     }
                 }
             }
@@ -282,18 +335,17 @@ fun FavoritesScreen(
 
         // Summary & Filter Bar
         item {
-            val totalInBook = if (selectedBook == StudyBook.MD16) allMD16Favs.size else allHandbookFavs.size
-            val displayed = if (selectedBook == StudyBook.MD16) filteredMD16.size else filteredHandbook.size
+            val summaryText = when (selectedBook) {
+                StudyBook.MD16 -> "已收藏 ${allMD16Favs.size} 小问（显示 ${filteredMD16.size}）"
+                StudyBook.HANDBOOK -> "已收藏 ${allHandbookFavs.size} 考点（显示 ${filteredHandbook.size}）"
+                StudyBook.XI_FOCUS -> "已收藏 ${allXiFavs.size} 专题（显示 ${filteredXiFocus.size}）"
+            }
             Row(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = if (selectedBook == StudyBook.MD16) {
-                        "已收藏 $totalInBook 小问（显示 $displayed）"
-                    } else {
-                        "已收藏 $totalInBook 考点（显示 $displayed）"
-                    },
+                    text = summaryText,
                     fontSize = 12.sp,
                     color = palette.secondaryText
                 )
@@ -354,68 +406,104 @@ fun FavoritesScreen(
             }
         }
 
-        if (selectedBook == StudyBook.MD16) {
-            if (allMD16Favs.isEmpty()) {
-                item {
-                    FavoritesEmptyCard(
-                        title = "还没有收藏魔笛 16 题",
-                        subtitle = "背诵时点击任意题目右上角 ★，即可集中收录到这里随时复背。",
-                        buttonTitle = "去浏览魔笛 16 题",
-                        onClick = onSwitchToMD16Tab
-                    )
-                }
-            } else if (filteredMD16.isEmpty()) {
-                item {
-                    FavoritesNoMatchCard(
-                        hasFilters = onlyUnmastered || selectedMD16Subject != null || searchText.isNotEmpty()
-                    ) {
-                        onlyUnmastered = false
-                        selectedMD16Subject = null
-                        searchText = ""
+        when (selectedBook) {
+            StudyBook.MD16 -> {
+                if (allMD16Favs.isEmpty()) {
+                    item {
+                        FavoritesEmptyCard(
+                            title = "还没有收藏魔笛 16 题",
+                            subtitle = "背诵时点击任意题目右上角 ★，即可集中收录到这里随时复背。",
+                            buttonTitle = "去浏览魔笛 16 题",
+                            onClick = onSwitchToMD16Tab
+                        )
+                    }
+                } else if (filteredMD16.isEmpty()) {
+                    item {
+                        FavoritesNoMatchCard(
+                            hasFilters = onlyUnmastered || selectedMD16Subject != null || searchText.isNotEmpty()
+                        ) {
+                            onlyUnmastered = false
+                            selectedMD16Subject = null
+                            searchText = ""
+                        }
+                    }
+                } else {
+                    items(filteredMD16, key = { it.id }) { sq ->
+                        val topic = store.repository.topic(sq.topicId)
+                        if (topic != null) {
+                            MD16FavoriteCard(
+                                topic = topic,
+                                subQuestion = sq,
+                                progress = store.progress(sq.id, studyState),
+                                onOpen = { onOpenMD16Topic(topic.id, sq.index) },
+                                onUnbookmark = { store.toggleBookmark(sq.id) }
+                            )
+                        }
                     }
                 }
-            } else {
-                items(filteredMD16, key = { it.id }) { sq ->
-                    val topic = store.repository.topic(sq.topicId)
-                    if (topic != null) {
-                        MD16FavoriteCard(
+            }
+
+            StudyBook.HANDBOOK -> {
+                if (allHandbookFavs.isEmpty()) {
+                    item {
+                        FavoritesEmptyCard(
+                            title = "还没有收藏背诵手册考点",
+                            subtitle = "阅读考点时点击右上角 ★，即可集中收录到这里重点冲刺。",
+                            buttonTitle = "去浏览背诵手册",
+                            onClick = onSwitchToHandbookTab
+                        )
+                    }
+                } else if (filteredHandbook.isEmpty()) {
+                    item {
+                        FavoritesNoMatchCard(
+                            hasFilters = onlyUnmastered || selectedHandbookSubject != null || searchText.isNotEmpty()
+                        ) {
+                            onlyUnmastered = false
+                            selectedHandbookSubject = null
+                            searchText = ""
+                        }
+                    }
+                } else {
+                    items(filteredHandbook, key = { it.id }) { topic ->
+                        HandbookFavoriteCard(
                             topic = topic,
-                            subQuestion = sq,
-                            progress = store.progress(sq.id, studyState),
-                            onOpen = { onOpenMD16Topic(topic.id, sq.index) },
-                            onUnbookmark = { store.toggleBookmark(sq.id) }
+                            progress = handbookStore.progress(topic.id, handbookState),
+                            onOpen = { onOpenHandbookTopic(topic.id) },
+                            onUnbookmark = { handbookStore.toggleBookmark(topic.id) }
                         )
                     }
                 }
             }
-        } else {
-            if (allHandbookFavs.isEmpty()) {
-                item {
-                    FavoritesEmptyCard(
-                        title = "还没有收藏背诵手册考点",
-                        subtitle = "阅读考点时点击右上角 ★，即可集中收录到这里重点冲刺。",
-                        buttonTitle = "去浏览背诵手册",
-                        onClick = onSwitchToHandbookTab
-                    )
-                }
-            } else if (filteredHandbook.isEmpty()) {
-                item {
-                    FavoritesNoMatchCard(
-                        hasFilters = onlyUnmastered || selectedHandbookSubject != null || searchText.isNotEmpty()
-                    ) {
-                        onlyUnmastered = false
-                        selectedHandbookSubject = null
-                        searchText = ""
+
+            StudyBook.XI_FOCUS -> {
+                if (allXiFavs.isEmpty()) {
+                    item {
+                        FavoritesEmptyCard(
+                            title = "还没有收藏习思想重点专题",
+                            subtitle = "背诵习思想重点时点击右上角 ★，即可集中收录到这里随时复背。",
+                            buttonTitle = "去浏览习思想重点",
+                            onClick = onSwitchToXiFocusTab
+                        )
                     }
-                }
-            } else {
-                items(filteredHandbook, key = { it.id }) { topic ->
-                    HandbookFavoriteCard(
-                        topic = topic,
-                        progress = handbookStore.progress(topic.id, handbookState),
-                        onOpen = { onOpenHandbookTopic(topic.id) },
-                        onUnbookmark = { handbookStore.toggleBookmark(topic.id) }
-                    )
+                } else if (filteredXiFocus.isEmpty()) {
+                    item {
+                        FavoritesNoMatchCard(
+                            hasFilters = onlyUnmastered || selectedXiSection != null || searchText.isNotEmpty()
+                        ) {
+                            onlyUnmastered = false
+                            selectedXiSection = null
+                            searchText = ""
+                        }
+                    }
+                } else {
+                    items(filteredXiFocus, key = { it.id }) { topic ->
+                        XiFocusFavoriteCard(
+                            topic = topic,
+                            progress = xiFocusStore.progress(topic.id, xiState),
+                            onOpen = { onOpenXiFocusTopic(topic.id) },
+                            onUnbookmark = { xiFocusStore.toggleBookmark(topic.id) }
+                        )
+                    }
                 }
             }
         }
@@ -557,6 +645,97 @@ private fun HandbookFavoriteCard(
 
                 Text(
                     text = "${topic.points.size} 条要点 · ${topic.clozeCount} 个挖空词",
+                    fontSize = 11.5.sp,
+                    color = palette.secondaryText
+                )
+
+                if (progress.personalNote.isNotEmpty()) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Filled.EditNote,
+                            contentDescription = null,
+                            tint = palette.gold,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Spacer(Modifier.width(3.dp))
+                        Text(
+                            text = progress.personalNote,
+                            fontSize = 11.5.sp,
+                            color = palette.gold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+
+            Spacer(Modifier.width(8.dp))
+
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(30.dp)
+                        .clip(CircleShape)
+                        .background(palette.goldSoft)
+                        .clickable(onClick = onUnbookmark),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Star,
+                        contentDescription = "取消收藏",
+                        tint = palette.gold,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    contentDescription = null,
+                    tint = palette.secondaryText.copy(alpha = 0.6f),
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun XiFocusFavoriteCard(
+    topic: XiFocusTopic,
+    progress: com.md16.politics.model.SubQuestionProgress,
+    onOpen: () -> Unit,
+    onUnbookmark: () -> Unit
+) {
+    val palette = LocalAppPalette.current
+
+    EditorialCard(cornerRadius = 15.dp, padding = 13.dp, onClick = onOpen) {
+        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    CapsuleBadge(text = topic.section, backgroundColor = topic.sectionCategory.badgeColor)
+                    Text(
+                        text = "专题 ${topic.number}",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = palette.primaryText
+                    )
+                    MasteryPill(progress.mastery)
+                }
+
+                Text(
+                    text = topic.title,
+                    fontSize = 14.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = palette.primaryText
+                )
+
+                Text(
+                    text = "${topic.points.size} 条重点 · ${topic.clozeCount} 个挖空词",
                     fontSize = 11.5.sp,
                     color = palette.secondaryText
                 )

@@ -3,9 +3,10 @@ package com.md16.politics.model
 import androidx.compose.ui.graphics.Color
 import kotlinx.serialization.Serializable
 
-enum class StudyBook(val title: String) {
-    MD16("魔笛16题"),
-    HANDBOOK("背诵手册")
+enum class StudyBook(val title: String, val statsShortTitle: String) {
+    MD16("魔笛16题", "魔笛16题"),
+    HANDBOOK("背诵手册", "背诵手册"),
+    XI_FOCUS("习思想", "习思想重点")
 }
 
 @Serializable

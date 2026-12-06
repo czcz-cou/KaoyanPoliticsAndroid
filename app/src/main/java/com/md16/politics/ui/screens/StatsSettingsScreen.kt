@@ -5,6 +5,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,9 +23,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.Book
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.FormatSize
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.LightMode
@@ -57,19 +61,21 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.md16.politics.audio.AudioPlaybackManager
 import com.md16.politics.data.HandbookStore
 import com.md16.politics.data.StudyStore
 import com.md16.politics.data.XiFocusStore
+import com.md16.politics.data.Xiao4Store
 import com.md16.politics.model.AppThemePreference
 import com.md16.politics.model.HandbookSubject
 import com.md16.politics.model.MasteryLevel
 import com.md16.politics.model.StudyBook
 import com.md16.politics.model.SubjectCategory
 import com.md16.politics.model.XiFocusSection
+import com.md16.politics.model.Xiao4Set
+import com.md16.politics.model.Xiao4Subject
 import com.md16.politics.ui.theme.EditorialCard
 import com.md16.politics.ui.theme.LocalAppPalette
 import java.time.LocalDate
@@ -78,6 +84,7 @@ import kotlin.math.roundToInt
 @Composable
 fun StatsSettingsScreen(
     store: StudyStore,
+    xiao4Store: Xiao4Store,
     handbookStore: HandbookStore,
     xiFocusStore: XiFocusStore,
     audioManager: AudioPlaybackManager,
@@ -86,6 +93,7 @@ fun StatsSettingsScreen(
     val palette = LocalAppPalette.current
     val context = LocalContext.current
     val studyState by store.state.collectAsState()
+    val xiao4State by xiao4Store.state.collectAsState()
     val handbookState by handbookStore.state.collectAsState()
     val xiState by xiFocusStore.state.collectAsState()
     val audioState by audioManager.uiState.collectAsState()
@@ -93,42 +101,47 @@ fun StatsSettingsScreen(
     var selectedBook by rememberSaveable { mutableStateOf(StudyBook.MD16) }
     var showVoicePicker by remember { mutableStateOf(false) }
     var showCustomTTSSettings by remember { mutableStateOf(false) }
-    var showResetMD16Confirm by remember { mutableStateOf(false) }
-    var showResetHandbookConfirm by remember { mutableStateOf(false) }
-    var showResetXiFocusConfirm by remember { mutableStateOf(false) }
+    var showResetConfirm by remember { mutableStateOf(false) }
 
     val ratio = when (selectedBook) {
         StudyBook.MD16 -> store.overallProgressRatio(studyState)
+        StudyBook.XIAO4 -> xiao4Store.overallProgressRatio(xiao4State)
         StudyBook.HANDBOOK -> handbookStore.overallProgressRatio(handbookState)
         StudyBook.XI_FOCUS -> xiFocusStore.overallProgressRatio(xiState)
     }
     val mastered = when (selectedBook) {
         StudyBook.MD16 -> store.countByMastery(MasteryLevel.MASTERED, studyState)
+        StudyBook.XIAO4 -> xiao4Store.countByMastery(MasteryLevel.MASTERED, xiao4State)
         StudyBook.HANDBOOK -> handbookStore.countByMastery(MasteryLevel.MASTERED, handbookState)
         StudyBook.XI_FOCUS -> xiFocusStore.countByMastery(MasteryLevel.MASTERED, xiState)
     }
     val familiar = when (selectedBook) {
         StudyBook.MD16 -> store.countByMastery(MasteryLevel.FAMILIAR, studyState)
+        StudyBook.XIAO4 -> xiao4Store.countByMastery(MasteryLevel.FAMILIAR, xiao4State)
         StudyBook.HANDBOOK -> handbookStore.countByMastery(MasteryLevel.FAMILIAR, handbookState)
         StudyBook.XI_FOCUS -> xiFocusStore.countByMastery(MasteryLevel.FAMILIAR, xiState)
     }
     val learning = when (selectedBook) {
         StudyBook.MD16 -> store.countByMastery(MasteryLevel.LEARNING, studyState)
+        StudyBook.XIAO4 -> xiao4Store.countByMastery(MasteryLevel.LEARNING, xiao4State)
         StudyBook.HANDBOOK -> handbookStore.countByMastery(MasteryLevel.LEARNING, handbookState)
         StudyBook.XI_FOCUS -> xiFocusStore.countByMastery(MasteryLevel.LEARNING, xiState)
     }
     val unstarted = when (selectedBook) {
         StudyBook.MD16 -> store.countByMastery(MasteryLevel.UNSTARTED, studyState)
+        StudyBook.XIAO4 -> xiao4Store.countByMastery(MasteryLevel.UNSTARTED, xiao4State)
         StudyBook.HANDBOOK -> handbookStore.countByMastery(MasteryLevel.UNSTARTED, handbookState)
         StudyBook.XI_FOCUS -> xiFocusStore.countByMastery(MasteryLevel.UNSTARTED, xiState)
     }
     val totalCount = when (selectedBook) {
         StudyBook.MD16 -> store.repository.allSubQuestions.size
+        StudyBook.XIAO4 -> xiao4Store.repository.allSubItems.size
         StudyBook.HANDBOOK -> handbookStore.repository.topics.size
         StudyBook.XI_FOCUS -> xiFocusStore.repository.topics.size
     }
     val bookmarkedCount = when (selectedBook) {
         StudyBook.MD16 -> store.bookmarkedSubQuestions(studyState).size
+        StudyBook.XIAO4 -> xiao4Store.bookmarkedItems(xiao4State).size
         StudyBook.HANDBOOK -> handbookStore.bookmarkedTopics(handbookState).size
         StudyBook.XI_FOCUS -> xiFocusStore.bookmarkedTopics(xiState).size
     }
@@ -153,28 +166,43 @@ fun StatsSettingsScreen(
             color = palette.primaryText
         )
 
-        // 3-Way Book Switcher
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+        // Scalable Horizontal Book Switcher
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
             StudyBook.entries.forEach { book ->
                 val selected = selectedBook == book
+                val icon = when (book) {
+                    StudyBook.MD16 -> Icons.AutoMirrored.Filled.MenuBook
+                    StudyBook.XIAO4 -> Icons.Filled.Description
+                    StudyBook.HANDBOOK -> Icons.Filled.Book
+                    StudyBook.XI_FOCUS -> Icons.Filled.Flag
+                }
                 val shape = RoundedCornerShape(11.dp)
-                Box(
+                Row(
                     modifier = Modifier
-                        .weight(1f)
                         .clip(shape)
                         .background(if (selected) palette.accent else palette.surface)
                         .border(0.9.dp, if (selected) palette.accent else palette.border, shape)
                         .clickable { selectedBook = book }
-                        .padding(vertical = 9.dp, horizontal = 4.dp),
-                    contentAlignment = Alignment.Center
+                        .padding(horizontal = 14.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = if (selected) Color.White else palette.primaryText,
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Spacer(Modifier.width(5.dp))
                     Text(
                         text = book.statsShortTitle,
-                        fontSize = 12.5.sp,
+                        fontSize = 13.5.sp,
                         fontWeight = FontWeight.Bold,
-                        color = if (selected) Color.White else palette.primaryText,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        color = if (selected) Color.White else palette.primaryText
                     )
                 }
             }
@@ -183,11 +211,13 @@ fun StatsSettingsScreen(
         // Countdown & Mastery Hero Card
         val heroGradient = when (selectedBook) {
             StudyBook.MD16 -> listOf(Color(0xFF9C1F27), Color(0xFFC63A32))
+            StudyBook.XIAO4 -> listOf(Color(0xFF1B6B50), Color(0xFF2A8C68))
             StudyBook.HANDBOOK -> listOf(Color(0xFF1E517B), Color(0xFF2E74A6))
             StudyBook.XI_FOCUS -> listOf(Color(0xFF8A3B12), Color(0xFFC05621))
         }
         val heroTitle = when (selectedBook) {
             StudyBook.MD16 -> "魔笛 16 题 · 掌握总览"
+            StudyBook.XIAO4 -> "肖四主观题 · 掌握总览"
             StudyBook.HANDBOOK -> "决战考前必背手册 · 掌握总览"
             StudyBook.XI_FOCUS -> "习思想重点整理 · 掌握总览"
         }
@@ -284,6 +314,7 @@ fun StatsSettingsScreen(
                 Text(
                     text = when (selectedBook) {
                         StudyBook.MD16 -> "魔笛16题 · 五科掌握分布（共 32 小问）"
+                        StudyBook.XIAO4 -> "肖四主观题 · 套卷与科目分布（共 ${xiao4Store.repository.allSubItems.size} 小问）"
                         StudyBook.HANDBOOK -> "背诵手册 · 五科掌握分布（共 55 考点）"
                         StudyBook.XI_FOCUS -> "习思想重点 · 11 板块掌握分布（共 ${xiFocusStore.repository.topics.size} 专题）"
                     },
@@ -301,6 +332,28 @@ fun StatsSettingsScreen(
                             SubjectProgressBarRow(
                                 name = cat.fullName,
                                 color = cat.badgeColor,
+                                detail = "熟记 ${info.mastered}/${info.total} 小问",
+                                ratio = info.ratio
+                            )
+                        }
+                    }
+
+                    StudyBook.XIAO4 -> {
+                        Xiao4Set.entries.forEach { s ->
+                            val info = xiao4Store.setProgress(s, xiao4State)
+                            SubjectProgressBarRow(
+                                name = "终极预测${s.shortName}（第 34–38 题）",
+                                color = s.badgeColor,
+                                detail = "熟记 ${info.mastered}/${info.total} 小问",
+                                ratio = info.ratio
+                            )
+                        }
+                        HorizontalDivider(color = palette.border, thickness = 0.8.dp)
+                        Xiao4Subject.entries.forEach { sub ->
+                            val info = xiao4Store.subjectProgress(sub, xiao4State)
+                            SubjectProgressBarRow(
+                                name = sub.fullName,
+                                color = sub.badgeColor,
                                 detail = "熟记 ${info.mastered}/${info.total} 小问",
                                 ratio = info.ratio
                             )
@@ -523,11 +576,12 @@ fun StatsSettingsScreen(
             }
         }
 
-        // Separate 3-Book Reset Buttons
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            ResetDangerButton("重置16题", Modifier.weight(1f)) { showResetMD16Confirm = true }
-            ResetDangerButton("重置手册", Modifier.weight(1f)) { showResetHandbookConfirm = true }
-            ResetDangerButton("重置习思想", Modifier.weight(1f)) { showResetXiFocusConfirm = true }
+        // Scalable Single Selected-Book Reset Button
+        ResetDangerButton(
+            title = "重置「${selectedBook.statsShortTitle}」的背诵进度",
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            showResetConfirm = true
         }
     }
 
@@ -551,66 +605,27 @@ fun StatsSettingsScreen(
         )
     }
 
-    if (showResetMD16Confirm) {
+    if (showResetConfirm) {
         AlertDialog(
-            onDismissRequest = { showResetMD16Confirm = false },
+            onDismissRequest = { showResetConfirm = false },
             containerColor = palette.surface,
-            title = { Text("确认重置「魔笛16题」背诵进度？", fontWeight = FontWeight.Bold, color = palette.primaryText) },
-            text = { Text("仅清空魔笛16题（32小问）的掌握状态、收藏、挖空与笔记，不影响背诵手册和习思想重点。", color = palette.secondaryText) },
+            title = { Text("确认重置「${selectedBook.statsShortTitle}」背诵进度？", fontWeight = FontWeight.Bold, color = palette.primaryText) },
+            text = { Text("仅清空「${selectedBook.statsShortTitle}」的掌握状态、收藏、自定义挖空与笔记，完全不影响其他资料板块。", color = palette.secondaryText) },
             confirmButton = {
                 TextButton(onClick = {
-                    store.resetAllProgress()
-                    showResetMD16Confirm = false
+                    when (selectedBook) {
+                        StudyBook.MD16 -> store.resetAllProgress()
+                        StudyBook.XIAO4 -> xiao4Store.resetAllProgress()
+                        StudyBook.HANDBOOK -> handbookStore.resetAllProgress()
+                        StudyBook.XI_FOCUS -> xiFocusStore.resetAllProgress()
+                    }
+                    showResetConfirm = false
                 }) {
                     Text("确认清空", color = Color(0xFFD94141), fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showResetMD16Confirm = false }) {
-                    Text("取消", color = palette.secondaryText)
-                }
-            }
-        )
-    }
-
-    if (showResetHandbookConfirm) {
-        AlertDialog(
-            onDismissRequest = { showResetHandbookConfirm = false },
-            containerColor = palette.surface,
-            title = { Text("确认重置「背诵手册」背诵进度？", fontWeight = FontWeight.Bold, color = palette.primaryText) },
-            text = { Text("仅清空背诵手册（55考点）的掌握状态、收藏、挖空与笔记，不影响魔笛16题和习思想重点。", color = palette.secondaryText) },
-            confirmButton = {
-                TextButton(onClick = {
-                    handbookStore.resetAllProgress()
-                    showResetHandbookConfirm = false
-                }) {
-                    Text("确认清空", color = Color(0xFFD94141), fontWeight = FontWeight.Bold)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showResetHandbookConfirm = false }) {
-                    Text("取消", color = palette.secondaryText)
-                }
-            }
-        )
-    }
-
-    if (showResetXiFocusConfirm) {
-        AlertDialog(
-            onDismissRequest = { showResetXiFocusConfirm = false },
-            containerColor = palette.surface,
-            title = { Text("确认重置「习思想重点」背诵进度？", fontWeight = FontWeight.Bold, color = palette.primaryText) },
-            text = { Text("仅清空习思想重点（19专题）的掌握状态、收藏、挖空与笔记，不影响魔笛16题和背诵手册。", color = palette.secondaryText) },
-            confirmButton = {
-                TextButton(onClick = {
-                    xiFocusStore.resetAllProgress()
-                    showResetXiFocusConfirm = false
-                }) {
-                    Text("确认清空", color = Color(0xFFD94141), fontWeight = FontWeight.Bold)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showResetXiFocusConfirm = false }) {
+                TextButton(onClick = { showResetConfirm = false }) {
                     Text("取消", color = palette.secondaryText)
                 }
             }
@@ -699,19 +714,17 @@ private fun ResetDangerButton(title: String, modifier: Modifier = Modifier, onCl
             .background(palette.surface)
             .border(1.dp, dangerRed.copy(alpha = 0.35f), shape)
             .clickable(onClick = onClick)
-            .padding(vertical = 11.dp, horizontal = 4.dp),
+            .padding(vertical = 12.dp, horizontal = 8.dp),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(Icons.Filled.Refresh, contentDescription = null, tint = dangerRed, modifier = Modifier.size(14.dp))
-        Spacer(Modifier.width(3.dp))
+        Icon(Icons.Filled.Refresh, contentDescription = null, tint = dangerRed, modifier = Modifier.size(16.dp))
+        Spacer(Modifier.width(5.dp))
         Text(
             text = title,
-            fontSize = 11.5.sp,
+            fontSize = 13.5.sp,
             fontWeight = FontWeight.SemiBold,
-            color = dangerRed,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
+            color = dangerRed
         )
     }
 }

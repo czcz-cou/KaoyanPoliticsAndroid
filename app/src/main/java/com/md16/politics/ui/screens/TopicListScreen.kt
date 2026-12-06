@@ -22,6 +22,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.CheckBox
 import androidx.compose.material.icons.filled.CheckBoxOutlineBlank
@@ -60,6 +61,7 @@ import kotlin.math.roundToInt
 fun TopicListScreen(
     store: StudyStore,
     hasMiniPlayer: Boolean,
+    onBack: (() -> Unit)? = null,
     onOpenTopic: (topicId: Int, subIndex: Int) -> Unit
 ) {
     val palette = LocalAppPalette.current
@@ -111,12 +113,24 @@ fun TopicListScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
-            Text(
-                text = "魔笛 16 题",
-                fontSize = 26.sp,
-                fontWeight = FontWeight.ExtraBold,
-                color = palette.primaryText
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (onBack != null) {
+                    IconButton(onClick = onBack, modifier = Modifier.size(36.dp)) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "返回书架",
+                            tint = palette.primaryText
+                        )
+                    }
+                    Spacer(Modifier.width(4.dp))
+                }
+                Text(
+                    text = "魔笛 16 题",
+                    fontSize = 25.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = palette.primaryText
+                )
+            }
         }
 
         item {

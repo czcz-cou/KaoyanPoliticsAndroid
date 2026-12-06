@@ -14,47 +14,30 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.BarChart
-import androidx.compose.material.icons.filled.Book
-import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material.icons.filled.Star
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
@@ -65,8 +48,10 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.md16.politics.model.StudyBook
 import com.md16.politics.ui.components.MiniPlayerBar
 import com.md16.politics.ui.screens.AudioPlayerScreen
+import com.md16.politics.ui.screens.BookshelfScreen
 import com.md16.politics.ui.screens.FavoritesScreen
 import com.md16.politics.ui.screens.HandbookDetailScreen
 import com.md16.politics.ui.screens.HandbookListScreen
@@ -75,6 +60,8 @@ import com.md16.politics.ui.screens.StatsSettingsScreen
 import com.md16.politics.ui.screens.TopicListScreen
 import com.md16.politics.ui.screens.XiFocusDetailScreen
 import com.md16.politics.ui.screens.XiFocusListScreen
+import com.md16.politics.ui.screens.Xiao4DetailScreen
+import com.md16.politics.ui.screens.Xiao4ListScreen
 import com.md16.politics.ui.theme.KaoyanPoliticsTheme
 import com.md16.politics.ui.theme.LocalAppPalette
 
@@ -131,12 +118,19 @@ private enum class TopTab(
     val label: String,
     val icon: ImageVector
 ) {
-    MD16("tab_md16", "16题", Icons.AutoMirrored.Filled.MenuBook),
-    HANDBOOK("tab_handbook", "手册", Icons.Filled.Book),
-    XI_FOCUS("tab_xifocus", "习思想", Icons.Filled.Flag),
-    FAVORITES("tab_favorites", "收藏", Icons.Filled.Star),
+    BOOKSHELF("tab_bookshelf", "书架", Icons.AutoMirrored.Filled.MenuBook),
+    FAVORITES("tab_favorites", "收藏夹", Icons.Filled.Star),
     AUDIO("tab_audio", "磨耳朵", Icons.Filled.Headphones),
-    SETTINGS("tab_settings", "设置", Icons.Filled.BarChart)
+    SETTINGS("tab_settings", "进度设置", Icons.Filled.BarChart)
+}
+
+private val BOOK_LIST_ROUTES = setOf("book_md16", "book_xiao4", "book_handbook", "book_xifocus")
+
+private fun bookListRoute(book: StudyBook): String = when (book) {
+    StudyBook.MD16 -> "book_md16"
+    StudyBook.XIAO4 -> "book_xiao4"
+    StudyBook.HANDBOOK -> "book_handbook"
+    StudyBook.XI_FOCUS -> "book_xifocus"
 }
 
 @Composable
@@ -148,9 +142,15 @@ private fun PoliticsAppRoot(app: PoliticsApplication) {
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
     val isTopTab = TopTab.entries.any { it.route == currentRoute }
-    val showMiniPlayer = isTopTab && currentRoute != TopTab.AUDIO.route && audioState.hasActiveSession
+    val isBookList = currentRoute in BOOK_LIST_ROUTES
+    val showBottomBar = isTopTab || isBookList
+    val showMiniPlayer = showBottomBar && currentRoute != TopTab.AUDIO.route && audioState.hasActiveSession
 
     fun switchTab(tab: TopTab) {
+        if (tab == TopTab.BOOKSHELF && isBookList) {
+            navController.popBackStack(TopTab.BOOKSHELF.route, inclusive = false)
+            return
+        }
         navController.navigate(tab.route) {
             popUpTo(navController.graph.findStartDestination().id) {
                 saveState = true
@@ -160,15 +160,54 @@ private fun PoliticsAppRoot(app: PoliticsApplication) {
         }
     }
 
+    fun openBookFromAnywhere(book: StudyBook) {
+        navController.navigate(TopTab.BOOKSHELF.route) {
+            popUpTo(navController.graph.findStartDestination().id) {
+                saveState = false
+            }
+            launchSingleTop = true
+        }
+        navController.navigate(bookListRoute(book))
+    }
+
     Scaffold(
         containerColor = palette.background,
         contentWindowInsets = WindowInsets.safeDrawing,
         bottomBar = {
-            if (isTopTab) {
-                SixTabBottomBar(
-                    currentRoute = currentRoute,
-                    onSelectTab = { switchTab(it) }
-                )
+            if (showBottomBar) {
+                NavigationBar(
+                    containerColor = palette.surface,
+                    tonalElevation = 0.dp
+                ) {
+                    TopTab.entries.forEach { tab ->
+                        val selected = currentRoute == tab.route || (tab == TopTab.BOOKSHELF && isBookList)
+                        NavigationBarItem(
+                            selected = selected,
+                            onClick = { switchTab(tab) },
+                            icon = {
+                                Icon(
+                                    imageVector = tab.icon,
+                                    contentDescription = tab.label
+                                )
+                            },
+                            label = {
+                                Text(
+                                    text = tab.label,
+                                    fontSize = 11.sp,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                    maxLines = 1
+                                )
+                            },
+                            colors = NavigationBarItemDefaults.colors(
+                                selectedIconColor = palette.accent,
+                                selectedTextColor = palette.accent,
+                                unselectedIconColor = palette.secondaryText,
+                                unselectedTextColor = palette.secondaryText,
+                                indicatorColor = palette.accentSoft
+                            )
+                        )
+                    }
+                }
             }
         }
     ) { innerPadding ->
@@ -179,32 +218,59 @@ private fun PoliticsAppRoot(app: PoliticsApplication) {
         ) {
             NavHost(
                 navController = navController,
-                startDestination = TopTab.MD16.route
+                startDestination = TopTab.BOOKSHELF.route
             ) {
-                composable(TopTab.MD16.route) {
+                composable(TopTab.BOOKSHELF.route) {
+                    BookshelfScreen(
+                        store = app.studyStore,
+                        xiao4Store = app.xiao4Store,
+                        handbookStore = app.handbookStore,
+                        xiFocusStore = app.xiFocusStore,
+                        hasMiniPlayer = showMiniPlayer,
+                        onOpenBook = { book ->
+                            navController.navigate(bookListRoute(book))
+                        }
+                    )
+                }
+
+                composable("book_md16") {
                     TopicListScreen(
                         store = app.studyStore,
                         hasMiniPlayer = showMiniPlayer,
+                        onBack = { navController.popBackStack() },
                         onOpenTopic = { topicId, subIndex ->
                             navController.navigate("md16_detail/$topicId/$subIndex")
                         }
                     )
                 }
 
-                composable(TopTab.HANDBOOK.route) {
+                composable("book_xiao4") {
+                    Xiao4ListScreen(
+                        xiao4Store = app.xiao4Store,
+                        hasMiniPlayer = showMiniPlayer,
+                        onBack = { navController.popBackStack() },
+                        onOpenQuestion = { questionId, subIndex ->
+                            navController.navigate("xiao4_detail/$questionId/$subIndex")
+                        }
+                    )
+                }
+
+                composable("book_handbook") {
                     HandbookListScreen(
                         handbookStore = app.handbookStore,
                         hasMiniPlayer = showMiniPlayer,
+                        onBack = { navController.popBackStack() },
                         onOpenTopic = { topicId ->
                             navController.navigate("handbook_detail/$topicId")
                         }
                     )
                 }
 
-                composable(TopTab.XI_FOCUS.route) {
+                composable("book_xifocus") {
                     XiFocusListScreen(
                         xiFocusStore = app.xiFocusStore,
                         hasMiniPlayer = showMiniPlayer,
+                        onBack = { navController.popBackStack() },
                         onOpenTopic = { topicId ->
                             navController.navigate("xifocus_detail/$topicId")
                         }
@@ -214,6 +280,7 @@ private fun PoliticsAppRoot(app: PoliticsApplication) {
                 composable(TopTab.FAVORITES.route) {
                     FavoritesScreen(
                         store = app.studyStore,
+                        xiao4Store = app.xiao4Store,
                         handbookStore = app.handbookStore,
                         xiFocusStore = app.xiFocusStore,
                         audioManager = app.audioManager,
@@ -221,15 +288,16 @@ private fun PoliticsAppRoot(app: PoliticsApplication) {
                         onOpenMD16Topic = { topicId, subIndex ->
                             navController.navigate("md16_detail/$topicId/$subIndex")
                         },
+                        onOpenXiao4Question = { questionId, subIndex ->
+                            navController.navigate("xiao4_detail/$questionId/$subIndex")
+                        },
                         onOpenHandbookTopic = { topicId ->
                             navController.navigate("handbook_detail/$topicId")
                         },
                         onOpenXiFocusTopic = { topicId ->
                             navController.navigate("xifocus_detail/$topicId")
                         },
-                        onSwitchToMD16Tab = { switchTab(TopTab.MD16) },
-                        onSwitchToHandbookTab = { switchTab(TopTab.HANDBOOK) },
-                        onSwitchToXiFocusTab = { switchTab(TopTab.XI_FOCUS) },
+                        onOpenBook = { book -> openBookFromAnywhere(book) },
                         onSwitchToAudioTab = { switchTab(TopTab.AUDIO) }
                     )
                 }
@@ -244,6 +312,7 @@ private fun PoliticsAppRoot(app: PoliticsApplication) {
                 composable(TopTab.SETTINGS.route) {
                     StatsSettingsScreen(
                         store = app.studyStore,
+                        xiao4Store = app.xiao4Store,
                         handbookStore = app.handbookStore,
                         xiFocusStore = app.xiFocusStore,
                         audioManager = app.audioManager,
@@ -266,6 +335,25 @@ private fun PoliticsAppRoot(app: PoliticsApplication) {
                         initialSubIndex = subIndex,
                         store = app.studyStore,
                         audioManager = app.audioManager,
+                        onBack = { navController.popBackStack() }
+                    )
+                }
+
+                composable(
+                    route = "xiao4_detail/{questionId}/{subIndex}",
+                    arguments = listOf(
+                        navArgument("questionId") { type = NavType.StringType },
+                        navArgument("subIndex") { type = NavType.IntType }
+                    )
+                ) { entry ->
+                    val questionId = entry.arguments?.getString("questionId").orEmpty()
+                    val subIndex = entry.arguments?.getInt("subIndex") ?: 1
+                    val question = app.xiao4Repository.question(questionId) ?: app.xiao4Repository.questions.first()
+                    Xiao4DetailScreen(
+                        initialQuestion = question,
+                        initialSubIndex = subIndex,
+                        studyStore = app.studyStore,
+                        xiao4Store = app.xiao4Store,
                         onBack = { navController.popBackStack() }
                     )
                 }
@@ -316,71 +404,6 @@ private fun PoliticsAppRoot(app: PoliticsApplication) {
                     onNext = { app.audioManager.playNextTrack() },
                     onStop = { app.audioManager.stop() }
                 )
-            }
-        }
-    }
-}
-
-@Composable
-private fun SixTabBottomBar(
-    currentRoute: String?,
-    onSelectTab: (TopTab) -> Unit
-) {
-    val palette = LocalAppPalette.current
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(palette.surface)
-            .windowInsetsPadding(WindowInsets.navigationBars)
-    ) {
-        HorizontalDivider(thickness = 0.8.dp, color = palette.border)
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 4.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.SpaceEvenly,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            TopTab.entries.forEach { tab ->
-                val selected = currentRoute == tab.route
-                val interaction = remember { MutableInteractionSource() }
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clickable(
-                            interactionSource = interaction,
-                            indication = null,
-                            onClick = { onSelectTab(tab) }
-                        )
-                        .padding(vertical = 2.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .width(42.dp)
-                            .height(26.dp)
-                            .clip(CircleShape)
-                            .background(if (selected) palette.accentSoft else androidx.compose.ui.graphics.Color.Transparent),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = tab.icon,
-                            contentDescription = tab.label,
-                            tint = if (selected) palette.accent else palette.secondaryText,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                    Spacer(Modifier.height(2.dp))
-                    Text(
-                        text = tab.label,
-                        fontSize = 10.sp,
-                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                        color = if (selected) palette.accent else palette.secondaryText,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
             }
         }
     }

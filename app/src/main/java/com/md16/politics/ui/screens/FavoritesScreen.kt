@@ -22,9 +22,13 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material.icons.filled.Book
 import androidx.compose.material.icons.filled.CheckBox
 import androidx.compose.material.icons.filled.CheckBoxOutlineBlank
+import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.EditNote
+import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
@@ -51,6 +55,7 @@ import com.md16.politics.audio.AudioPlaybackManager
 import com.md16.politics.data.HandbookStore
 import com.md16.politics.data.StudyStore
 import com.md16.politics.data.XiFocusStore
+import com.md16.politics.data.Xiao4Store
 import com.md16.politics.model.AudioLoopMode
 import com.md16.politics.model.HandbookSubject
 import com.md16.politics.model.HandbookTopic
@@ -61,6 +66,9 @@ import com.md16.politics.model.SubQuestion
 import com.md16.politics.model.SubjectCategory
 import com.md16.politics.model.XiFocusSection
 import com.md16.politics.model.XiFocusTopic
+import com.md16.politics.model.Xiao4Question
+import com.md16.politics.model.Xiao4Set
+import com.md16.politics.model.Xiao4SubQuestion
 import com.md16.politics.ui.theme.CapsuleBadge
 import com.md16.politics.ui.theme.EditorialCard
 import com.md16.politics.ui.theme.LocalAppPalette
@@ -69,25 +77,27 @@ import com.md16.politics.ui.theme.MasteryPill
 @Composable
 fun FavoritesScreen(
     store: StudyStore,
+    xiao4Store: Xiao4Store,
     handbookStore: HandbookStore,
     xiFocusStore: XiFocusStore,
     audioManager: AudioPlaybackManager,
     hasMiniPlayer: Boolean,
     onOpenMD16Topic: (topicId: Int, subIndex: Int) -> Unit,
+    onOpenXiao4Question: (questionId: String, subIndex: Int) -> Unit,
     onOpenHandbookTopic: (topicId: String) -> Unit,
     onOpenXiFocusTopic: (topicId: String) -> Unit,
-    onSwitchToMD16Tab: () -> Unit,
-    onSwitchToHandbookTab: () -> Unit,
-    onSwitchToXiFocusTab: () -> Unit,
+    onOpenBook: (StudyBook) -> Unit,
     onSwitchToAudioTab: () -> Unit
 ) {
     val palette = LocalAppPalette.current
     val studyState by store.state.collectAsState()
+    val xiao4State by xiao4Store.state.collectAsState()
     val handbookState by handbookStore.state.collectAsState()
     val xiState by xiFocusStore.state.collectAsState()
 
     var selectedBook by rememberSaveable { mutableStateOf(StudyBook.MD16) }
     var selectedMD16Subject by rememberSaveable { mutableStateOf<SubjectCategory?>(null) }
+    var selectedXiao4Set by rememberSaveable { mutableStateOf<Xiao4Set?>(null) }
     var selectedHandbookSubject by rememberSaveable { mutableStateOf<HandbookSubject?>(null) }
     var selectedXiSection by rememberSaveable { mutableStateOf<XiFocusSection?>(null) }
     var autoSelectedOnce by rememberSaveable { mutableStateOf(false) }
@@ -95,6 +105,7 @@ fun FavoritesScreen(
     var onlyUnmastered by rememberSaveable { mutableStateOf(false) }
 
     val allMD16Favs = remember(studyState) { store.bookmarkedSubQuestions(studyState) }
+    val allXiao4Favs = remember(xiao4State) { xiao4Store.bookmarkedItems(xiao4State) }
     val allHandbookFavs = remember(handbookState) { handbookStore.bookmarkedTopics(handbookState) }
     val allXiFavs = remember(xiState) { xiFocusStore.bookmarkedTopics(xiState) }
 
@@ -102,7 +113,9 @@ fun FavoritesScreen(
         if (!autoSelectedOnce) {
             autoSelectedOnce = true
             if (allMD16Favs.isEmpty()) {
-                if (allHandbookFavs.isNotEmpty()) {
+                if (allXiao4Favs.isNotEmpty()) {
+                    selectedBook = StudyBook.XIAO4
+                } else if (allHandbookFavs.isNotEmpty()) {
                     selectedBook = StudyBook.HANDBOOK
                 } else if (allXiFavs.isNotEmpty()) {
                     selectedBook = StudyBook.XI_FOCUS
@@ -129,6 +142,22 @@ fun FavoritesScreen(
                 topicTitle.contains(query, ignoreCase = true) ||
                 prog.personalNote.contains(query, ignoreCase = true) ||
                 sq.paragraphs.any { it.text.contains(query, ignoreCase = true) }
+        }
+    }
+
+    val filteredXiao4 = remember(allXiao4Favs, xiao4State, selectedXiao4Set, searchText, onlyUnmastered) {
+        val query = searchText.trim()
+        allXiao4Favs.filter { item ->
+            if (selectedXiao4Set != null && item.question.setCategory != selectedXiao4Set) return@filter false
+            val prog = xiao4Store.progress(item.subQuestion.id, xiao4State)
+            if (onlyUnmastered && prog.mastery == MasteryLevel.MASTERED) return@filter false
+            if (query.isEmpty()) return@filter true
+            item.question.title.contains(query, ignoreCase = true) ||
+                item.question.shortCode.contains(query, ignoreCase = true) ||
+                item.subQuestion.question.contains(query, ignoreCase = true) ||
+                item.subQuestion.outlineTitle.contains(query, ignoreCase = true) ||
+                prog.personalNote.contains(query, ignoreCase = true) ||
+                item.subQuestion.paragraphs.any { it.text.contains(query, ignoreCase = true) }
         }
     }
 
@@ -200,40 +229,52 @@ fun FavoritesScreen(
             )
         }
 
-        // Strict 3-Way Book Separator Switcher
+        // Scalable Horizontally Scrollable Book Switcher
         item {
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(7.dp)
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 StudyBook.entries.forEach { book ->
                     val isSelected = selectedBook == book
                     val count = when (book) {
                         StudyBook.MD16 -> allMD16Favs.size
+                        StudyBook.XIAO4 -> allXiao4Favs.size
                         StudyBook.HANDBOOK -> allHandbookFavs.size
                         StudyBook.XI_FOCUS -> allXiFavs.size
+                    }
+                    val icon = when (book) {
+                        StudyBook.MD16 -> Icons.AutoMirrored.Filled.MenuBook
+                        StudyBook.XIAO4 -> Icons.Filled.Description
+                        StudyBook.HANDBOOK -> Icons.Filled.Book
+                        StudyBook.XI_FOCUS -> Icons.Filled.Flag
                     }
                     val shape = RoundedCornerShape(12.dp)
                     Row(
                         modifier = Modifier
-                            .weight(1f)
                             .clip(shape)
                             .background(if (isSelected) palette.accent else palette.surface)
                             .border(1.dp, if (isSelected) palette.accent else palette.border, shape)
                             .clickable { selectedBook = book }
-                            .padding(vertical = 10.dp, horizontal = 4.dp),
-                        horizontalArrangement = Arrangement.Center,
+                            .padding(horizontal = 13.dp, vertical = 9.5.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = null,
+                            tint = if (isSelected) Color.White else palette.primaryText,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Spacer(Modifier.width(5.dp))
                         Text(
                             text = book.title,
-                            fontSize = 12.5.sp,
+                            fontSize = 13.5.sp,
                             fontWeight = FontWeight.Bold,
-                            color = if (isSelected) Color.White else palette.primaryText,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            color = if (isSelected) Color.White else palette.primaryText
                         )
-                        Spacer(Modifier.width(4.dp))
+                        Spacer(Modifier.width(6.dp))
                         Text(
                             text = "$count",
                             fontSize = 10.5.sp,
@@ -252,7 +293,7 @@ fun FavoritesScreen(
                                         else -> palette.elevatedSurface
                                     }
                                 )
-                                .padding(horizontal = 5.5.dp, vertical = 1.5.dp)
+                                .padding(horizontal = 6.dp, vertical = 1.5.dp)
                         )
                     }
                 }
@@ -285,6 +326,26 @@ fun FavoritesScreen(
                                 tint = category.badgeColor,
                                 onClick = {
                                     selectedMD16Subject = if (selectedMD16Subject == category) null else category
+                                }
+                            )
+                        }
+                    }
+
+                    StudyBook.XIAO4 -> {
+                        FilterChipPill(
+                            title = "全部 (${allXiao4Favs.size})",
+                            selected = selectedXiao4Set == null,
+                            tint = palette.accent,
+                            onClick = { selectedXiao4Set = null }
+                        )
+                        Xiao4Set.entries.forEach { s ->
+                            val count = allXiao4Favs.count { it.question.setCategory == s }
+                            FilterChipPill(
+                                title = "${s.shortName} ($count)",
+                                selected = selectedXiao4Set == s,
+                                tint = s.badgeColor,
+                                onClick = {
+                                    selectedXiao4Set = if (selectedXiao4Set == s) null else s
                                 }
                             )
                         }
@@ -337,6 +398,7 @@ fun FavoritesScreen(
         item {
             val summaryText = when (selectedBook) {
                 StudyBook.MD16 -> "已收藏 ${allMD16Favs.size} 小问（显示 ${filteredMD16.size}）"
+                StudyBook.XIAO4 -> "已收藏 ${allXiao4Favs.size} 小问（显示 ${filteredXiao4.size}）"
                 StudyBook.HANDBOOK -> "已收藏 ${allHandbookFavs.size} 考点（显示 ${filteredHandbook.size}）"
                 StudyBook.XI_FOCUS -> "已收藏 ${allXiFavs.size} 专题（显示 ${filteredXiFocus.size}）"
             }
@@ -414,7 +476,7 @@ fun FavoritesScreen(
                             title = "还没有收藏魔笛 16 题",
                             subtitle = "背诵时点击任意题目右上角 ★，即可集中收录到这里随时复背。",
                             buttonTitle = "去浏览魔笛 16 题",
-                            onClick = onSwitchToMD16Tab
+                            onClick = { onOpenBook(StudyBook.MD16) }
                         )
                     }
                 } else if (filteredMD16.isEmpty()) {
@@ -443,6 +505,39 @@ fun FavoritesScreen(
                 }
             }
 
+            StudyBook.XIAO4 -> {
+                if (allXiao4Favs.isEmpty()) {
+                    item {
+                        FavoritesEmptyCard(
+                            title = "还没有收藏肖四主观题",
+                            subtitle = "背诵肖四分析题时点击右上角 ★，即可集中收录到这里冲刺复背。",
+                            buttonTitle = "去浏览肖四主观题",
+                            onClick = { onOpenBook(StudyBook.XIAO4) }
+                        )
+                    }
+                } else if (filteredXiao4.isEmpty()) {
+                    item {
+                        FavoritesNoMatchCard(
+                            hasFilters = onlyUnmastered || selectedXiao4Set != null || searchText.isNotEmpty()
+                        ) {
+                            onlyUnmastered = false
+                            selectedXiao4Set = null
+                            searchText = ""
+                        }
+                    }
+                } else {
+                    items(filteredXiao4, key = { it.subQuestion.id }) { item ->
+                        Xiao4FavoriteCard(
+                            question = item.question,
+                            subQuestion = item.subQuestion,
+                            progress = xiao4Store.progress(item.subQuestion.id, xiao4State),
+                            onOpen = { onOpenXiao4Question(item.question.id, item.subQuestion.index) },
+                            onUnbookmark = { xiao4Store.toggleBookmark(item.subQuestion.id) }
+                        )
+                    }
+                }
+            }
+
             StudyBook.HANDBOOK -> {
                 if (allHandbookFavs.isEmpty()) {
                     item {
@@ -450,7 +545,7 @@ fun FavoritesScreen(
                             title = "还没有收藏背诵手册考点",
                             subtitle = "阅读考点时点击右上角 ★，即可集中收录到这里重点冲刺。",
                             buttonTitle = "去浏览背诵手册",
-                            onClick = onSwitchToHandbookTab
+                            onClick = { onOpenBook(StudyBook.HANDBOOK) }
                         )
                     }
                 } else if (filteredHandbook.isEmpty()) {
@@ -482,7 +577,7 @@ fun FavoritesScreen(
                             title = "还没有收藏习思想重点专题",
                             subtitle = "背诵习思想重点时点击右上角 ★，即可集中收录到这里随时复背。",
                             buttonTitle = "去浏览习思想重点",
-                            onClick = onSwitchToXiFocusTab
+                            onClick = { onOpenBook(StudyBook.XI_FOCUS) }
                         )
                     }
                 } else if (filteredXiFocus.isEmpty()) {
@@ -548,6 +643,102 @@ private fun MD16FavoriteCard(
 
                 Text(
                     text = topic.title,
+                    fontSize = 12.sp,
+                    color = palette.secondaryText,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+
+                if (progress.personalNote.isNotEmpty()) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Filled.EditNote,
+                            contentDescription = null,
+                            tint = palette.gold,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Spacer(Modifier.width(3.dp))
+                        Text(
+                            text = progress.personalNote,
+                            fontSize = 11.5.sp,
+                            color = palette.gold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+
+            Spacer(Modifier.width(8.dp))
+
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(30.dp)
+                        .clip(CircleShape)
+                        .background(palette.goldSoft)
+                        .clickable(onClick = onUnbookmark),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Star,
+                        contentDescription = "取消收藏",
+                        tint = palette.gold,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    contentDescription = null,
+                    tint = palette.secondaryText.copy(alpha = 0.6f),
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun Xiao4FavoriteCard(
+    question: Xiao4Question,
+    subQuestion: Xiao4SubQuestion,
+    progress: com.md16.politics.model.SubQuestionProgress,
+    onOpen: () -> Unit,
+    onUnbookmark: () -> Unit
+) {
+    val palette = LocalAppPalette.current
+    EditorialCard(cornerRadius = 15.dp, padding = 13.dp, onClick = onOpen) {
+        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    CapsuleBadge(
+                        text = question.setCategory.badgeText,
+                        backgroundColor = question.setCategory.badgeColor
+                    )
+                    Text(
+                        text = "第${question.questionNumber}题(${subQuestion.index}) · ${question.subject}",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = palette.primaryText
+                    )
+                    MasteryPill(progress.mastery)
+                }
+
+                Text(
+                    text = subQuestion.outlineTitle.ifEmpty { question.title },
+                    fontSize = 14.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = palette.primaryText
+                )
+
+                Text(
+                    text = subQuestion.question,
                     fontSize = 12.sp,
                     color = palette.secondaryText,
                     maxLines = 2,

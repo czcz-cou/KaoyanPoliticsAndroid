@@ -71,24 +71,28 @@ jobs:
           set -e
           APK_SRC=$(find app/build/outputs/apk/release -name "*.apk" | head -n 1)
           test -f "$APK_SRC"
-          cp "$APK_SRC" KaoyanPolitics-v2.4.0-release.apk
-          ls -lh KaoyanPolitics-v2.4.0-release.apk
+          cp "$APK_SRC" KaoyanPolitics-v2.5.0-release.apk
+          ls -lh KaoyanPolitics-v2.5.0-release.apk
           python3 - <<'EOF'
           import zipfile, json
-          with zipfile.ZipFile("KaoyanPolitics-v2.4.0-release.apk") as z:
+          with zipfile.ZipFile("KaoyanPolitics-v2.5.0-release.apk") as z:
               names = z.namelist()
               q = json.loads(z.read("assets/QuestionsData.json"))
               h = json.loads(z.read("assets/HandbookData.json"))
               x = json.loads(z.read("assets/XiFocusData.json"))
+              x4 = json.loads(z.read("assets/Xiao4Data.json"))
               m = json.loads(z.read("assets/OfflineAudio/manifest.json"))
               m4as = [n for n in names if n.startswith("assets/OfflineAudio/") and n.endswith(".m4a")]
               stored = [n for n in m4as if z.getinfo(n).compress_type == zipfile.ZIP_STORED]
               x_pts = sum(len(t["points"]) for t in x["topics"])
-              print(f"Verified APK: {len(q['topics'])} MD16 topics, {len(h['topics'])} Handbook topics, {len(x['topics'])} XiFocus topics ({x_pts} pts), {len(m4as)} .m4a ({len(stored)} stored), {len(m['voices'])} voices")
+              x4_subs = sum(len(item["subQuestions"]) for item in x4["questions"])
+              print(f"Verified APK: MD16={len(q['topics'])}, Handbook={len(h['topics'])}, XiFocus={len(x['topics'])}({x_pts}), Xiao4={len(x4['questions'])}({x4_subs}), m4a={len(m4as)}({len(stored)} stored)")
               assert len(q["topics"]) == 16
               assert len(h["topics"]) == 55
               assert len(x["topics"]) == 19
               assert x_pts == 67
+              assert len(x4["questions"]) == 20
+              assert x4_subs == 40
               assert len(m4as) == 64
               assert len(stored) == 64
           EOF
@@ -97,19 +101,19 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: KaoyanPolitics-release-apk
-          path: KaoyanPolitics-v2.4.0-release.apk
+          path: KaoyanPolitics-v2.5.0-release.apk
           retention-days: 90
 
-      - name: Publish APK to GitHub Release v2.4.0
+      - name: Publish APK to GitHub Release v2.5.0
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -e
-          if gh release view v2.4.0 --repo "${{ github.repository }}" >/dev/null 2>&1; then
-            gh release upload v2.4.0 KaoyanPolitics-v2.4.0-release.apk --clobber --repo "${{ github.repository }}"
+          if gh release view v2.5.0 --repo "${{ github.repository }}" >/dev/null 2>&1; then
+            gh release upload v2.5.0 KaoyanPolitics-v2.5.0-release.apk --clobber --repo "${{ github.repository }}"
           else
-            gh release create v2.4.0 KaoyanPolitics-v2.4.0-release.apk \
+            gh release create v2.5.0 KaoyanPolitics-v2.5.0-release.apk \
               --repo "${{ github.repository }}" \
-              --title "考研政治背诵 Android v2.4.0" \
-              --notes "新增独立「习思想」重点整理栏目（11 大板块 · 19 专题 · 67 条高频要点，与魔笛16题、背诵手册完全隔离存储），升级底部 6 栏独立导航、三书独立收藏夹与独立进度统计。"
+              --title "考研政治背诵 Android v2.5.0" \
+              --notes "升级全新 4 栏原生架构（书架 / 收藏夹 / 磨耳朵 / 进度设置），书架独立收纳 4 套资料（新增《2027 肖四终极预测 4 套卷》全部 20 道分析题/40 小问去材料设问、完整参考答案与附录精简背诵提纲）；收藏夹与进度设置支持横向滚动无限扩书，单选重置当前板块。"
           fi

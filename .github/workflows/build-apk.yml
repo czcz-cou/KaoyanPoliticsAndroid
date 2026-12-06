@@ -71,11 +71,11 @@ jobs:
           set -e
           APK_SRC=$(find app/build/outputs/apk/release -name "*.apk" | head -n 1)
           test -f "$APK_SRC"
-          cp "$APK_SRC" KaoyanPolitics-v2.5.1-release.apk
-          ls -lh KaoyanPolitics-v2.5.1-release.apk
+          cp "$APK_SRC" KaoyanPolitics-v2.5.2-release.apk
+          ls -lh KaoyanPolitics-v2.5.2-release.apk
           python3 - <<'EOF'
           import zipfile, json
-          with zipfile.ZipFile("KaoyanPolitics-v2.5.1-release.apk") as z:
+          with zipfile.ZipFile("KaoyanPolitics-v2.5.2-release.apk") as z:
               names = z.namelist()
               q = json.loads(z.read("assets/QuestionsData.json"))
               h = json.loads(z.read("assets/HandbookData.json"))
@@ -101,19 +101,19 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: KaoyanPolitics-release-apk
-          path: KaoyanPolitics-v2.5.1-release.apk
+          path: KaoyanPolitics-v2.5.2-release.apk
           retention-days: 90
 
-      - name: Publish APK to GitHub Release v2.5.1
+      - name: Publish APK to GitHub Release v2.5.2
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -e
-          if gh release view v2.5.1 --repo "${{ github.repository }}" >/dev/null 2>&1; then
-            gh release upload v2.5.1 KaoyanPolitics-v2.5.1-release.apk --clobber --repo "${{ github.repository }}"
+          if gh release view v2.5.2 --repo "${{ github.repository }}" >/dev/null 2>&1; then
+            gh release upload v2.5.2 KaoyanPolitics-v2.5.2-release.apk --clobber --repo "${{ github.repository }}"
           else
-            gh release create v2.5.1 KaoyanPolitics-v2.5.1-release.apk \
+            gh release create v2.5.2 KaoyanPolitics-v2.5.2-release.apk \
               --repo "${{ github.repository }}" \
-              --title "考研政治背诵 Android v2.5.1" \
-              --notes "优化进入与退出书籍/详情页时的底部导航栏过渡动效，彻底消除底栏延迟闪现与突变。"
+              --title "考研政治背诵 Android v2.5.2" \
+              --notes "恢复书籍目录页底部原生导航栏显示，保持进出详情页平滑过渡动效。"
           fi

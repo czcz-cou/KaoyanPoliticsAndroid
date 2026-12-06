@@ -127,6 +127,8 @@ private enum class TopTab(
     SETTINGS("tab_settings", "进度设置", Icons.Filled.BarChart)
 }
 
+private val BOOK_LIST_ROUTES = setOf("book_md16", "book_xiao4", "book_handbook", "book_xifocus")
+
 private fun bookListRoute(book: StudyBook): String = when (book) {
     StudyBook.MD16 -> "book_md16"
     StudyBook.XIAO4 -> "book_xiao4"
@@ -143,10 +145,15 @@ private fun PoliticsAppRoot(app: PoliticsApplication) {
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
     val isTopTab = TopTab.entries.any { it.route == currentRoute }
-    val showBottomBar = isTopTab
-    val showMiniPlayer = isTopTab && currentRoute != TopTab.AUDIO.route && audioState.hasActiveSession
+    val isBookList = currentRoute in BOOK_LIST_ROUTES
+    val showBottomBar = isTopTab || isBookList
+    val showMiniPlayer = showBottomBar && currentRoute != TopTab.AUDIO.route && audioState.hasActiveSession
 
     fun switchTab(tab: TopTab) {
+        if (tab == TopTab.BOOKSHELF && isBookList) {
+            navController.popBackStack(TopTab.BOOKSHELF.route, inclusive = false)
+            return
+        }
         navController.navigate(tab.route) {
             popUpTo(navController.graph.findStartDestination().id) {
                 saveState = true
@@ -180,7 +187,7 @@ private fun PoliticsAppRoot(app: PoliticsApplication) {
                     tonalElevation = 0.dp
                 ) {
                     TopTab.entries.forEach { tab ->
-                        val selected = currentRoute == tab.route
+                        val selected = currentRoute == tab.route || (tab == TopTab.BOOKSHELF && isBookList)
                         NavigationBarItem(
                             selected = selected,
                             onClick = { switchTab(tab) },

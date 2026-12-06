@@ -10,8 +10,11 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.Box
@@ -124,8 +127,6 @@ private enum class TopTab(
     SETTINGS("tab_settings", "进度设置", Icons.Filled.BarChart)
 }
 
-private val BOOK_LIST_ROUTES = setOf("book_md16", "book_xiao4", "book_handbook", "book_xifocus")
-
 private fun bookListRoute(book: StudyBook): String = when (book) {
     StudyBook.MD16 -> "book_md16"
     StudyBook.XIAO4 -> "book_xiao4"
@@ -142,15 +143,10 @@ private fun PoliticsAppRoot(app: PoliticsApplication) {
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
     val isTopTab = TopTab.entries.any { it.route == currentRoute }
-    val isBookList = currentRoute in BOOK_LIST_ROUTES
-    val showBottomBar = isTopTab || isBookList
-    val showMiniPlayer = showBottomBar && currentRoute != TopTab.AUDIO.route && audioState.hasActiveSession
+    val showBottomBar = isTopTab
+    val showMiniPlayer = isTopTab && currentRoute != TopTab.AUDIO.route && audioState.hasActiveSession
 
     fun switchTab(tab: TopTab) {
-        if (tab == TopTab.BOOKSHELF && isBookList) {
-            navController.popBackStack(TopTab.BOOKSHELF.route, inclusive = false)
-            return
-        }
         navController.navigate(tab.route) {
             popUpTo(navController.graph.findStartDestination().id) {
                 saveState = true
@@ -174,13 +170,17 @@ private fun PoliticsAppRoot(app: PoliticsApplication) {
         containerColor = palette.background,
         contentWindowInsets = WindowInsets.safeDrawing,
         bottomBar = {
-            if (showBottomBar) {
+            AnimatedVisibility(
+                visible = showBottomBar,
+                enter = fadeIn(tween(180)) + expandVertically(expandFrom = Alignment.Bottom, animationSpec = tween(180)),
+                exit = fadeOut(tween(150)) + shrinkVertically(shrinkTowards = Alignment.Bottom, animationSpec = tween(150))
+            ) {
                 NavigationBar(
                     containerColor = palette.surface,
                     tonalElevation = 0.dp
                 ) {
                     TopTab.entries.forEach { tab ->
-                        val selected = currentRoute == tab.route || (tab == TopTab.BOOKSHELF && isBookList)
+                        val selected = currentRoute == tab.route
                         NavigationBarItem(
                             selected = selected,
                             onClick = { switchTab(tab) },

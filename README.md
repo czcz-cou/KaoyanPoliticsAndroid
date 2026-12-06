@@ -24,7 +24,7 @@
 
 ## 直接下载安装（Android 8.0+）
 
-前往本仓库右侧 **[Releases](../../releases)** 页面，下载最新的 **`KaoyanPolitics-v2.5.0-release.apk`**，在安卓手机上直接点击安装即可（无需任何电脑侧载工具，永久可用）。
+前往本仓库右侧 **[Releases](../../releases)** 页面，下载最新的 **`KaoyanPolitics-v2.5.1-release.apk`**，在安卓手机上直接点击安装即可（无需任何电脑侧载工具，永久可用）。
 
 ---
 

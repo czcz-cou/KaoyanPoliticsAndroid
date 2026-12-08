@@ -1,5 +1,11 @@
 package com.md16.politics.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -10,9 +16,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -24,16 +33,18 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckBox
 import androidx.compose.material.icons.filled.CheckBoxOutlineBlank
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -45,6 +56,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -53,10 +65,16 @@ import com.md16.politics.data.StudyStore
 import com.md16.politics.model.MasteryLevel
 import com.md16.politics.model.QuestionTopic
 import com.md16.politics.model.SubjectCategory
+import com.md16.politics.ui.theme.AnimatedLinearProgress
+import com.md16.politics.ui.theme.AppMotion
 import com.md16.politics.ui.theme.EditorialCard
 import com.md16.politics.ui.theme.LocalAppPalette
+import com.md16.politics.ui.theme.MaterialSearchPill
+import com.md16.politics.ui.theme.adaptiveTint
+import com.md16.politics.ui.theme.formatPercent
 import kotlin.math.roundToInt
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TopicListScreen(
     store: StudyStore,
@@ -66,6 +84,7 @@ fun TopicListScreen(
 ) {
     val palette = LocalAppPalette.current
     val state by store.state.collectAsState()
+    val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
 
     var selectedSubject by rememberSaveable { mutableStateOf<SubjectCategory?>(null) }
     var searchText by rememberSaveable { mutableStateOf("") }
@@ -100,148 +119,166 @@ fun TopicListScreen(
         }
     }
 
-    LazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(palette.background),
-        contentPadding = PaddingValues(
-            start = 16.dp,
-            end = 16.dp,
-            top = 12.dp,
-            bottom = if (hasMiniPlayer) 92.dp else 24.dp
-        ),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        item {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (onBack != null) {
-                    IconButton(onClick = onBack, modifier = Modifier.size(36.dp)) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "返回书架",
-                            tint = palette.primaryText
-                        )
-                    }
-                    Spacer(Modifier.width(4.dp))
-                }
-                Text(
-                    text = "魔笛 16 题",
-                    fontSize = 25.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = palette.primaryText
-                )
-            }
-        }
+    val navInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
-        item {
-            SearchField(
-                value = searchText,
-                onValueChange = { searchText = it },
-                placeholder = "搜题干、脑图或采分关键词…"
+    Scaffold(
+        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+        containerColor = palette.background,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        topBar = {
+            TopAppBar(
+                scrollBehavior = scrollBehavior,
+                title = {
+                    Text(
+                        text = "魔笛 16 题",
+                        fontSize = 21.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = palette.primaryText
+                    )
+                },
+                navigationIcon = {
+                    if (onBack != null) {
+                        IconButton(onClick = onBack) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = "返回书架",
+                                tint = palette.primaryText
+                            )
+                        }
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = palette.background,
+                    scrolledContainerColor = palette.surfaceContainer
+                )
             )
         }
-
-        item {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                FilterChipPill(
-                    title = "全部 16 题",
-                    selected = selectedSubject == null,
-                    tint = palette.accent,
-                    onClick = { selectedSubject = null }
+    ) { innerPadding ->
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(top = innerPadding.calculateTopPadding()),
+            contentPadding = PaddingValues(
+                start = 16.dp,
+                end = 16.dp,
+                top = 6.dp,
+                bottom = navInset + if (hasMiniPlayer) 168.dp else 102.dp
+            ),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            item(key = "search") {
+                SearchField(
+                    value = searchText,
+                    onValueChange = { searchText = it },
+                    placeholder = "搜题干、脑图或采分关键词…"
                 )
-                SubjectCategory.entries.forEach { category ->
-                    val count = store.repository.topics.count { it.subjectCategory == category }
-                    FilterChipPill(
-                        title = "${category.shortName} ($count)",
-                        selected = selectedSubject == category,
-                        tint = category.badgeColor,
-                        onClick = {
-                            selectedSubject = if (selectedSubject == category) null else category
-                        }
-                    )
-                }
             }
-        }
 
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                val mastered = store.countByMastery(MasteryLevel.MASTERED, state)
-                val pct = (store.overallProgressRatio(state) * 100f).roundToInt()
-                Text(
-                    text = "熟记 $mastered/${store.repository.allSubQuestions.size} · $pct% · 显示 ${filteredTopics.size} 题",
-                    fontSize = 12.sp,
-                    color = palette.secondaryText
-                )
-                Spacer(Modifier.weight(1f))
+            item(key = "chips") {
                 Row(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .clickable { onlyUnmastered = !onlyUnmastered }
-                        .padding(horizontal = 4.dp, vertical = 2.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Icon(
-                        imageVector = if (onlyUnmastered) Icons.Filled.CheckBox else Icons.Filled.CheckBoxOutlineBlank,
-                        contentDescription = null,
-                        tint = if (onlyUnmastered) palette.accent else palette.secondaryText,
-                        modifier = Modifier.size(16.dp)
+                    FilterChipPill(
+                        title = "全部 16 题",
+                        selected = selectedSubject == null,
+                        tint = palette.accent,
+                        onClick = { selectedSubject = null }
                     )
-                    Spacer(Modifier.width(4.dp))
-                    Text(
-                        text = "仅看未熟记",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (onlyUnmastered) palette.accent else palette.secondaryText
-                    )
-                }
-            }
-        }
-
-        if (filteredTopics.isEmpty()) {
-            item {
-                EditorialCard(modifier = Modifier.fillMaxWidth(), padding = 24.dp) {
-                    Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Search,
-                            contentDescription = null,
-                            tint = palette.secondaryText,
-                            modifier = Modifier.size(32.dp)
-                        )
-                        Spacer(Modifier.height(8.dp))
-                        Text(
-                            text = "没有找到匹配的题目",
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = palette.primaryText
-                        )
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            text = "试试搜索「新质生产力」「自我革命」「生态环境法典」",
-                            fontSize = 12.sp,
-                            color = palette.secondaryText
+                    SubjectCategory.entries.forEach { category ->
+                        val count = store.repository.topics.count { it.subjectCategory == category }
+                        FilterChipPill(
+                            title = "${category.shortName} ($count)",
+                            selected = selectedSubject == category,
+                            tint = category.badgeColor.adaptiveTint(palette.isDark),
+                            onClick = {
+                                selectedSubject = if (selectedSubject == category) null else category
+                            }
                         )
                     }
                 }
             }
-        } else {
-            items(filteredTopics, key = { it.id }) { topic ->
-                TopicCardItem(
-                    topic = topic,
-                    store = store,
-                    stateSnapshot = state,
-                    onOpenTopic = onOpenTopic
-                )
+
+            item(key = "stats_row") {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    val mastered = store.countByMastery(MasteryLevel.MASTERED, state)
+                    val pct = (store.overallProgressRatio(state) * 100f).roundToInt()
+                    Text(
+                        text = "熟记 $mastered/${store.repository.allSubQuestions.size} · $pct% · 显示 ${filteredTopics.size} 题",
+                        fontSize = 12.sp,
+                        color = palette.secondaryText
+                    )
+                    Spacer(Modifier.weight(1f))
+                    Row(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .clickable { onlyUnmastered = !onlyUnmastered }
+                            .padding(horizontal = 6.dp, vertical = 3.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = if (onlyUnmastered) Icons.Filled.CheckBox else Icons.Filled.CheckBoxOutlineBlank,
+                            contentDescription = null,
+                            tint = if (onlyUnmastered) palette.accent else palette.secondaryText,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            text = "仅看未熟记",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (onlyUnmastered) palette.accent else palette.secondaryText
+                        )
+                    }
+                }
+            }
+
+            if (filteredTopics.isEmpty()) {
+                item(key = "empty") {
+                    EditorialCard(modifier = Modifier.fillMaxWidth(), padding = 28.dp) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Search,
+                                contentDescription = null,
+                                tint = palette.secondaryText,
+                                modifier = Modifier.size(34.dp)
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                text = "没有找到匹配的题目",
+                                fontSize = 14.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = palette.primaryText
+                            )
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                text = "试试搜索「新质生产力」「自我革命」「生态环境法典」",
+                                fontSize = 12.sp,
+                                color = palette.secondaryText
+                            )
+                        }
+                    }
+                }
+            } else {
+                items(filteredTopics, key = { it.id }) { topic ->
+                    TopicCardItem(
+                        topic = topic,
+                        store = store,
+                        stateSnapshot = state,
+                        onOpenTopic = onOpenTopic,
+                        modifier = Modifier.animateItem()
+                    )
+                }
             }
         }
     }
@@ -252,22 +289,25 @@ private fun TopicCardItem(
     topic: QuestionTopic,
     store: StudyStore,
     stateSnapshot: com.md16.politics.model.PersistedStudyState,
-    onOpenTopic: (Int, Int) -> Unit
+    onOpenTopic: (Int, Int) -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val palette = LocalAppPalette.current
     val ratio = store.topicMasteryRatio(topic, stateSnapshot)
+    val subjectTint = topic.subjectCategory.badgeColor.adaptiveTint(palette.isDark)
 
-    EditorialCard(cornerRadius = 16.dp, padding = 14.dp) {
+    EditorialCard(modifier = modifier, cornerRadius = 20.dp, padding = 15.dp) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
                 .clickable { onOpenTopic(topic.id, 1) },
             verticalAlignment = Alignment.Top
         ) {
             Box(
                 modifier = Modifier
-                    .size(38.dp)
-                    .clip(RoundedCornerShape(11.dp))
+                    .size(40.dp)
+                    .clip(RoundedCornerShape(12.dp))
                     .background(topic.subjectCategory.badgeColor),
                 contentAlignment = Alignment.Center
             ) {
@@ -288,14 +328,14 @@ private fun TopicCardItem(
                 ) {
                     Text(
                         text = topic.subjectCategory.shortName,
-                        fontSize = 11.sp,
+                        fontSize = 11.5.sp,
                         fontWeight = FontWeight.Bold,
-                        color = topic.subjectCategory.badgeColor
+                        color = subjectTint
                     )
                     Spacer(Modifier.weight(1f))
                     Text(
-                        text = "${(ratio * 100f).roundToInt()}%",
-                        fontSize = 11.sp,
+                        text = formatPercent(ratio),
+                        fontSize = 11.5.sp,
                         fontWeight = FontWeight.Bold,
                         color = palette.secondaryText
                     )
@@ -303,36 +343,24 @@ private fun TopicCardItem(
                 Spacer(Modifier.height(4.dp))
                 Text(
                     text = topic.title,
-                    fontSize = 14.5.sp,
+                    fontSize = 15.sp,
                     fontWeight = FontWeight.Bold,
                     color = palette.primaryText,
-                    lineHeight = 20.sp
+                    lineHeight = 21.sp
                 )
             }
         }
 
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(11.dp))
 
-        // Progress bar
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(4.dp)
-                .clip(CircleShape)
-                .background(palette.elevatedSurface)
-        ) {
-            if (ratio > 0f) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(ratio.coerceIn(0.03f, 1f))
-                        .height(4.dp)
-                        .clip(CircleShape)
-                        .background(topic.subjectCategory.badgeColor)
-                )
-            }
-        }
+        AnimatedLinearProgress(
+            progress = ratio,
+            height = 4.5.dp,
+            trackColor = palette.surfaceContainer,
+            fillColor = subjectTint
+        )
 
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(11.dp))
 
         Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
             topic.subQuestions.forEach { sq ->
@@ -340,10 +368,10 @@ private fun TopicCardItem(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(palette.elevatedSurface.copy(alpha = 0.65f))
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(palette.surfaceLow)
                         .clickable { onOpenTopic(topic.id, sq.index) }
-                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                        .padding(horizontal = 11.dp, vertical = 9.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Box(
@@ -361,7 +389,7 @@ private fun TopicCardItem(
                     )
                     Text(
                         text = sq.mindMapTitle,
-                        fontSize = 12.5.sp,
+                        fontSize = 13.sp,
                         fontWeight = FontWeight.Medium,
                         color = palette.primaryText,
                         maxLines = 1,
@@ -387,7 +415,7 @@ private fun TopicCardItem(
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                         contentDescription = null,
-                        tint = palette.secondaryText.copy(alpha = 0.6f),
+                        tint = palette.secondaryText.copy(alpha = 0.55f),
                         modifier = Modifier.size(16.dp)
                     )
                 }
@@ -402,45 +430,10 @@ fun SearchField(
     onValueChange: (String) -> Unit,
     placeholder: String
 ) {
-    val palette = LocalAppPalette.current
-    OutlinedTextField(
+    MaterialSearchPill(
         value = value,
         onValueChange = onValueChange,
-        modifier = Modifier.fillMaxWidth(),
-        singleLine = true,
-        shape = RoundedCornerShape(13.dp),
-        leadingIcon = {
-            Icon(
-                imageVector = Icons.Filled.Search,
-                contentDescription = null,
-                tint = palette.secondaryText,
-                modifier = Modifier.size(18.dp)
-            )
-        },
-        trailingIcon = {
-            if (value.isNotEmpty()) {
-                IconButton(onClick = { onValueChange("") }) {
-                    Icon(
-                        imageVector = Icons.Filled.Close,
-                        contentDescription = "清除",
-                        tint = palette.secondaryText,
-                        modifier = Modifier.size(16.dp)
-                    )
-                }
-            }
-        },
-        placeholder = {
-            Text(text = placeholder, fontSize = 13.5.sp, color = palette.secondaryText)
-        },
-        colors = OutlinedTextFieldDefaults.colors(
-            focusedContainerColor = palette.surface,
-            unfocusedContainerColor = palette.surface,
-            focusedBorderColor = palette.accent,
-            unfocusedBorderColor = palette.border,
-            focusedTextColor = palette.primaryText,
-            unfocusedTextColor = palette.primaryText,
-            cursorColor = palette.accent
-        )
+        placeholder = placeholder
     )
 }
 
@@ -452,19 +445,55 @@ fun FilterChipPill(
     onClick: () -> Unit
 ) {
     val palette = LocalAppPalette.current
-    Box(
+    val bg by animateColorAsState(
+        targetValue = if (selected) tint else palette.surface,
+        animationSpec = AppMotion.colorTween(180),
+        label = "chipBg"
+    )
+    val border by animateColorAsState(
+        targetValue = if (selected) tint else palette.border.copy(alpha = 0.65f),
+        animationSpec = AppMotion.colorTween(180),
+        label = "chipBorder"
+    )
+    val fg by animateColorAsState(
+        targetValue = if (selected) {
+            if (palette.isDark) Color(0xFF101317) else Color.White
+        } else {
+            palette.secondaryText
+        },
+        animationSpec = AppMotion.colorTween(180),
+        label = "chipFg"
+    )
+
+    Row(
         modifier = Modifier
             .clip(CircleShape)
-            .background(if (selected) tint else palette.surface)
-            .border(0.7.dp, if (selected) tint else palette.border.copy(alpha = 0.75f), CircleShape)
+            .background(bg)
+            .border(0.7.dp, border, CircleShape)
             .clickable(onClick = onClick)
-            .padding(horizontal = 11.dp, vertical = 6.dp)
+            .padding(horizontal = 12.dp, vertical = 6.5.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
+        AnimatedVisibility(
+            visible = selected,
+            enter = fadeIn() + expandHorizontally(),
+            exit = fadeOut() + shrinkHorizontally()
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = Icons.Filled.Check,
+                    contentDescription = null,
+                    tint = fg,
+                    modifier = Modifier.size(13.dp)
+                )
+                Spacer(Modifier.width(4.dp))
+            }
+        }
         Text(
             text = title,
             fontSize = 12.sp,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-            color = if (selected) Color.White else palette.secondaryText
+            color = fg
         )
     }
 }

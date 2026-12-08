@@ -75,11 +75,11 @@ jobs:
           set -e
           APK_SRC=$(find app/build/outputs/apk/release -name "*.apk" | head -n 1)
           test -f "$APK_SRC"
-          cp "$APK_SRC" KaoyanPolitics-v2.7.0-release.apk
-          ls -lh KaoyanPolitics-v2.7.0-release.apk
+          cp "$APK_SRC" KaoyanPolitics-v2.8.0-release.apk
+          ls -lh KaoyanPolitics-v2.8.0-release.apk
           python3 - <<'EOF'
           import zipfile, json
-          with zipfile.ZipFile("KaoyanPolitics-v2.7.0-release.apk") as z:
+          with zipfile.ZipFile("KaoyanPolitics-v2.8.0-release.apk") as z:
               names = z.namelist()
               q = json.loads(z.read("assets/QuestionsData.json"))
               h = json.loads(z.read("assets/HandbookData.json"))
@@ -89,14 +89,18 @@ jobs:
               m4as = [n for n in names if n.startswith("assets/OfflineAudio/") and n.endswith(".m4a")]
               stored = [n for n in m4as if z.getinfo(n).compress_type == zipfile.ZIP_STORED]
               x_pts = sum(len(t["points"]) for t in x["topics"])
-              x4_subs = sum(len(item["subQuestions"]) for item in x4["questions"])
-              print(f"Verified APK: MD16={len(q['topics'])}, Handbook={len(h['topics'])}, XiFocus={len(x['topics'])}({x_pts}), Xiao4={len(x4['questions'])}({x4_subs}), m4a={len(m4as)}({len(stored)} stored)")
+              x4_subs = [sq for item in x4["questions"] for sq in item["subQuestions"]]
+              x4_outlines = sum(len(sq.get("outlinePoints", [])) for sq in x4_subs)
+              x4_outline_kws = sum(len(k) for sq in x4_subs for k in sq.get("outlineClozeKeywords", []))
+              print(f"Verified APK: MD16={len(q['topics'])}, Handbook={len(h['topics'])}, XiFocus={len(x['topics'])}({x_pts}), Xiao4={len(x4['questions'])}({len(x4_subs)}, outlines={x4_outlines}, outlineKws={x4_outline_kws}), m4a={len(m4as)}({len(stored)} stored)")
               assert len(q["topics"]) == 16
               assert len(h["topics"]) == 55
               assert len(x["topics"]) == 19
               assert x_pts == 67
               assert len(x4["questions"]) == 20
-              assert x4_subs == 40
+              assert len(x4_subs) == 40
+              assert x4_outlines == 105
+              assert x4_outline_kws == 405
               assert len(m4as) == 64
               assert len(stored) == 64
           EOF
@@ -105,19 +109,22 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: KaoyanPolitics-release-apk
-          path: KaoyanPolitics-v2.7.0-release.apk
+          path: KaoyanPolitics-v2.8.0-release.apk
           retention-days: 90
 
-      - name: Publish APK to GitHub Release v2.7.0
+      - name: Publish APK to GitHub Release v2.8.0
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -e
-          if gh release view v2.7.0 --repo "${{ github.repository }}" >/dev/null 2>&1; then
-            gh release upload v2.7.0 KaoyanPolitics-v2.7.0-release.apk --clobber --repo "${{ github.repository }}"
+          if gh release view v2.8.0 --repo "${{ github.repository }}" >/dev/null 2>&1; then
+            gh release upload v2.8.0 KaoyanPolitics-v2.8.0-release.apk --clobber --repo "${{ github.repository }}"
           else
-            gh release create v2.7.0 KaoyanPolitics-v2.7.0-release.apk \
+            gh release create v2.8.0 KaoyanPolitics-v2.8.0-release.apk \
               --repo "${{ github.repository }}" \
-              --title "考研政治背诵 Android v2.7.0" \
-              --notes "肖四分析题附录速背全面支持挖空（40 小问 105 条附录提纲共 405 个默认核心采分挖空词 + 长按划词自定义），默认进入「附录速背」并支持与「完整答案」一键切换；同步重构双端详情页与书架/目录布局，合并冗余卡片与单行紧凑工具栏/掌握度底栏，视觉更清爽聚焦。"
+              --title "考研政治背诵 Android v2.8.0 · Material 3 原生视觉与动效全面重构" \
+              --notes "专为 Android Material 3 打造的全面 UI、色彩与动画升级（全部四书内容与功能 100% 完整保留）：
+- Material 3 五级色调表面层级（Surface Container Ladder），告别扁平灰框与硬边线；新增 Android 12+ Material You「莫奈取色」壁纸随动主题，深度优化纸质护眼、纯净浅色与深色夜间高对比度配色。
+- 全链路 Material Motion 动效重构：Shared Axis X 层级页面转场、Android 14+ 预测性返回（Predictive Back）、GPU 合成零跳动底栏、弹性滑块分段器（AnimatedSegmentedControl）、弹簧按压缩放卡片、脑图与默背弹性展开、进度条/进度环平滑动画、列表筛选重排动画（animateItem）、以及播控页圆角变形播放键与实时跳动声波条。
+- 书架升级考研倒计时＋四书总熟记环与「继续上次背诵」直达入口；四书目录与详情页全面升级为滚动变色 Material 3 TopAppBar 与药丸搜索栏，全面遵循 Android Edge-to-Edge 全面屏适配。"
           fi

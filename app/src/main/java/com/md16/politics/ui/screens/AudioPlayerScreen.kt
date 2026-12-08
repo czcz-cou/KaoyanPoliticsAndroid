@@ -1,19 +1,36 @@
 package com.md16.politics.ui.screens
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -66,7 +83,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
@@ -79,9 +98,15 @@ import com.md16.politics.model.AudioLoopMode
 import com.md16.politics.model.AudioPlayScope
 import com.md16.politics.model.SleepTimerOption
 import com.md16.politics.model.VoiceProfile
+import com.md16.politics.ui.theme.AnimatedEqualizerBars
+import com.md16.politics.ui.theme.AnimatedLinearProgress
+import com.md16.politics.ui.theme.AnimatedSegmentedControl
+import com.md16.politics.ui.theme.AppMotion
 import com.md16.politics.ui.theme.CapsuleBadge
 import com.md16.politics.ui.theme.EditorialCard
 import com.md16.politics.ui.theme.LocalAppPalette
+import com.md16.politics.ui.theme.SegmentItem
+import com.md16.politics.ui.theme.adaptiveTint
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -101,7 +126,13 @@ fun AudioPlayerScreen(
 
     val activeSub = audioState.currentSubQuestion ?: store.repository.allSubQuestions.firstOrNull() ?: return
     val activeTopic = store.repository.topic(activeSub.topicId)
-    val speedPresets = listOf(0.8f, 0.9f, 1.0f, 1.15f, 1.3f)
+    val speedPresets = remember { listOf(0.8f, 0.9f, 1.0f, 1.15f, 1.3f) }
+    val speedSegments = remember {
+        speedPresets.map { p -> SegmentItem(p, String.format("%.2gx", p)) }
+    }
+    val scopeSegments = remember {
+        AudioPlayScope.entries.map { SegmentItem(it, it.title) }
+    }
 
     val captionListState = rememberLazyListState()
     LaunchedEffect(audioState.currentSegmentIndex) {
@@ -110,38 +141,47 @@ fun AudioPlayerScreen(
         }
     }
 
+    val topInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val navInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(palette.background)
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+            .padding(
+                start = 16.dp,
+                end = 16.dp,
+                top = topInset + 14.dp,
+                bottom = navInset + 104.dp
+            ),
+        verticalArrangement = Arrangement.spacedBy(13.dp)
     ) {
-        // Title Bar Row
+        // Header Row
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
                 text = "魔笛16题 · 磨耳朵",
-                fontSize = 22.sp,
+                fontSize = 23.sp,
                 fontWeight = FontWeight.ExtraBold,
+                letterSpacing = (-0.4).sp,
                 color = palette.primaryText,
                 modifier = Modifier.weight(1f)
             )
             Text(
                 text = "选女声",
                 fontSize = 12.5.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = palette.accent,
+                fontWeight = FontWeight.Bold,
+                color = palette.onAccentContainer,
                 modifier = Modifier
                     .clip(CircleShape)
                     .background(palette.accentSoft)
                     .clickable { showVoicePicker = true }
-                    .padding(horizontal = 11.dp, vertical = 6.dp)
+                    .padding(horizontal = 12.dp, vertical = 6.5.dp)
             )
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(7.dp))
             Text(
                 text = "曲目表",
                 fontSize = 12.5.sp,
@@ -150,19 +190,19 @@ fun AudioPlayerScreen(
                 modifier = Modifier
                     .clip(CircleShape)
                     .background(palette.surface)
-                    .border(0.8.dp, palette.border, CircleShape)
+                    .border(0.6.dp, palette.border.copy(alpha = 0.7f), CircleShape)
                     .clickable { showPlaylistSheet = true }
-                    .padding(horizontal = 11.dp, vertical = 6.dp)
+                    .padding(horizontal = 12.dp, vertical = 6.5.dp)
             )
         }
 
         // Voice Status Banner
-        EditorialCard(cornerRadius = 15.dp, padding = 12.dp, onClick = { showVoicePicker = true }) {
+        EditorialCard(cornerRadius = 18.dp, padding = 13.dp, onClick = { showVoicePicker = true }) {
             Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     modifier = Modifier
-                        .size(36.dp)
-                        .clip(CircleShape)
+                        .size(38.dp)
+                        .clip(RoundedCornerShape(12.dp))
                         .background(palette.accentSoft),
                     contentAlignment = Alignment.Center
                 ) {
@@ -170,23 +210,23 @@ fun AudioPlayerScreen(
                         imageVector = Icons.Filled.RecordVoiceOver,
                         contentDescription = null,
                         tint = palette.accent,
-                        modifier = Modifier.size(18.dp)
+                        modifier = Modifier.size(19.dp)
                     )
                 }
-                Spacer(Modifier.width(10.dp))
+                Spacer(Modifier.width(11.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("当前朗读声音", fontSize = 11.sp, color = palette.secondaryText)
                         Spacer(Modifier.width(6.dp))
                         CapsuleBadge(
                             text = audioState.activeVoice?.badge ?: "离线真人感",
-                            backgroundColor = if (audioState.isUsingCustomOnlineVoice) Color(0xFF24639C) else Color(0xFF2E8B57)
+                            backgroundColor = if (audioState.isUsingCustomOnlineVoice) Color(0xFF24639C) else Color(0xFF1F7F4D)
                         )
                     }
                     Spacer(Modifier.height(2.dp))
                     Text(
                         text = audioState.activeVoice?.displayName ?: "星语 · 知性播音女声",
-                        fontSize = 14.sp,
+                        fontSize = 14.5.sp,
                         fontWeight = FontWeight.Bold,
                         color = palette.primaryText
                     )
@@ -204,7 +244,7 @@ fun AudioPlayerScreen(
         // Online TTS Error Banner
         val playbackError = audioState.lastPlaybackError
         if (playbackError != null) {
-            EditorialCard(cornerRadius = 14.dp, padding = 12.dp) {
+            EditorialCard(cornerRadius = 18.dp, padding = 13.dp, borderColor = palette.danger.copy(alpha = 0.45f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Filled.Warning, contentDescription = null, tint = palette.danger, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
@@ -218,12 +258,12 @@ fun AudioPlayerScreen(
                         text = "检查接口配置",
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
-                        color = palette.accent,
+                        color = palette.onAccentContainer,
                         modifier = Modifier
                             .clip(CircleShape)
                             .background(palette.accentSoft)
                             .clickable { showCustomTTSSettings = true }
-                            .padding(horizontal = 10.dp, vertical = 5.dp)
+                            .padding(horizontal = 11.dp, vertical = 5.5.dp)
                     )
                     Text(
                         text = "切回内置离线女声",
@@ -232,16 +272,20 @@ fun AudioPlayerScreen(
                         color = Color.White,
                         modifier = Modifier
                             .clip(CircleShape)
-                            .background(Color(0xFF2E8B57))
+                            .background(Color(0xFF1F7F4D))
                             .clickable { audioManager.switchToDefaultOfflineVoice() }
-                            .padding(horizontal = 10.dp, vertical = 5.dp)
+                            .padding(horizontal = 11.dp, vertical = 5.5.dp)
                     )
                 }
             }
         }
 
-        // Now Playing Hero Card
-        EditorialCard(cornerRadius = 18.dp, padding = 16.dp) {
+        // Now Playing Expressive Hero Card
+        EditorialCard(
+            cornerRadius = 22.dp,
+            padding = 17.dp,
+            borderColor = if (audioState.isPlaying) palette.accent.copy(alpha = 0.35f) else null
+        ) {
             Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 if (activeTopic != null) {
                     CapsuleBadge(
@@ -253,8 +297,17 @@ fun AudioPlayerScreen(
                 CapsuleBadge(
                     text = activeSub.shortCode,
                     backgroundColor = palette.accentSoft,
-                    textColor = palette.accent
+                    textColor = palette.onAccentContainer
                 )
+                Spacer(Modifier.width(8.dp))
+                if (audioState.isPlaying) {
+                    AnimatedEqualizerBars(
+                        isPlaying = true,
+                        tint = palette.accent,
+                        barWidth = 2.6.dp,
+                        maxHeight = 13.dp
+                    )
+                }
                 Spacer(Modifier.weight(1f))
                 val remaining = audioState.sleepRemainingSeconds
                 if (remaining != null) {
@@ -277,14 +330,14 @@ fun AudioPlayerScreen(
                 }
             }
 
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(11.dp))
 
             Text(
                 text = activeTopic?.title.orEmpty(),
                 fontSize = 17.sp,
                 fontWeight = FontWeight.Bold,
                 color = palette.primaryText,
-                lineHeight = 23.sp
+                lineHeight = 24.sp
             )
 
             Spacer(Modifier.height(4.dp))
@@ -296,26 +349,16 @@ fun AudioPlayerScreen(
                 color = palette.secondaryText
             )
 
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(13.dp))
 
-            // Progress bar
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(6.dp)
-                    .clip(CircleShape)
-                    .background(palette.elevatedSurface)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(audioState.progressFraction.coerceIn(0.03f, 1f))
-                        .height(6.dp)
-                        .clip(CircleShape)
-                        .background(palette.accent)
-                )
-            }
+            AnimatedLinearProgress(
+                progress = audioState.progressFraction,
+                height = 6.dp,
+                trackColor = palette.surfaceContainer,
+                fillColor = palette.accent
+            )
 
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(7.dp))
 
             Row(modifier = Modifier.fillMaxWidth()) {
                 Text(
@@ -325,6 +368,7 @@ fun AudioPlayerScreen(
                         else -> "第 ${minOf(audioState.currentSegmentIndex + 1, audioState.segments.size)} / ${audioState.segments.size} 句"
                     },
                     fontSize = 11.5.sp,
+                    fontWeight = FontWeight.Medium,
                     color = if (audioState.isSynthesizingOnline) palette.accent else palette.secondaryText
                 )
                 Spacer(Modifier.weight(1f))
@@ -336,8 +380,8 @@ fun AudioPlayerScreen(
             }
         }
 
-        // Synchronized Captions Card
-        EditorialCard(cornerRadius = 16.dp, padding = 14.dp) {
+        // Synchronized Captions Card with Soft Top/Bottom Fade Edges (fixed 185.dp height so Play never jumps)
+        EditorialCard(cornerRadius = 20.dp, padding = 15.dp) {
             Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Filled.ClosedCaption, contentDescription = null, tint = palette.gold, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(5.dp))
@@ -348,7 +392,6 @@ fun AudioPlayerScreen(
 
             Spacer(Modifier.height(10.dp))
 
-            // Fixed 185.dp container across both idle and active states so tapping Play never jumps the transport controls
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -366,7 +409,7 @@ fun AudioPlayerScreen(
                             text = activeSub.question,
                             fontSize = 14.sp,
                             color = palette.primaryText,
-                            lineHeight = 21.sp
+                            lineHeight = 22.sp
                         )
                         Text(
                             text = "点击下方播放键开始磨耳朵，实时字幕将逐句高亮同步滚动。",
@@ -379,89 +422,134 @@ fun AudioPlayerScreen(
                     LazyColumn(
                         state = captionListState,
                         modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(vertical = 8.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         itemsIndexed(audioState.segments, key = { idx, seg -> "${idx}_${seg.startSec}" }) { idx, seg ->
                             val isCurrent = idx == audioState.currentSegmentIndex && (audioState.isPlaying || audioState.isPaused)
+                            val lineBg by animateColorAsState(
+                                targetValue = if (isCurrent) palette.accentSoft else Color.Transparent,
+                                animationSpec = AppMotion.colorTween(220),
+                                label = "captionBg_$idx"
+                            )
+                            val lineFg by animateColorAsState(
+                                targetValue = if (isCurrent) palette.onAccentContainer else palette.secondaryText,
+                                animationSpec = AppMotion.colorTween(220),
+                                label = "captionFg_$idx"
+                            )
                             Text(
                                 text = seg.displayText,
-                                fontSize = 13.5.sp,
+                                fontSize = if (isCurrent) 14.sp else 13.5.sp,
                                 fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal,
-                                color = if (isCurrent) palette.accent else palette.secondaryText,
-                                lineHeight = 20.sp,
+                                color = lineFg,
+                                lineHeight = 21.sp,
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(if (isCurrent) palette.accentSoft else Color.Transparent)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(lineBg)
                                     .clickable { audioManager.jumpToSegment(idx) }
-                                    .padding(horizontal = 10.dp, vertical = 7.dp)
+                                    .padding(horizontal = 11.dp, vertical = 8.dp)
                             )
                         }
                     }
+
+                    // Soft edge masks so lyrics glide gracefully in & out
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .fillMaxWidth()
+                            .height(14.dp)
+                            .background(Brush.verticalGradient(listOf(palette.surface, Color.Transparent)))
+                    )
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .height(14.dp)
+                            .background(Brush.verticalGradient(listOf(Color.Transparent, palette.surface)))
+                    )
                 }
             }
         }
 
-        // Transport Controls Card
-        EditorialCard(cornerRadius = 18.dp, padding = 16.dp) {
+        // Material 3 Expressive Transport Controls Card (Morphing Circle ↔ Squircle Play FAB!)
+        EditorialCard(cornerRadius = 22.dp, padding = 18.dp) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                TransportIconPill(
+                    icon = Icons.Filled.SkipPrevious,
+                    contentDescription = "上一问",
+                    onClick = {
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        audioManager.playPreviousTrack()
+                    }
+                )
+
+                Spacer(Modifier.width(24.dp))
+
+                val playInteraction = remember { MutableInteractionSource() }
+                val playPressed by playInteraction.collectIsPressedAsState()
+                val playScale by animateFloatAsState(
+                    targetValue = if (playPressed) 0.92f else 1f,
+                    animationSpec = AppMotion.expressiveSpring(),
+                    label = "playBtnScale"
+                )
+                val playCorner by animateDpAsState(
+                    targetValue = if (audioState.isPlaying) 22.dp else 36.dp,
+                    animationSpec = AppMotion.expressiveSpring(),
+                    label = "playBtnCorner"
+                )
                 Box(
                     modifier = Modifier
-                        .size(50.dp)
-                        .clip(CircleShape)
-                        .background(palette.elevatedSurface)
-                        .clickable {
-                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            audioManager.playPreviousTrack()
-                        },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(Icons.Filled.SkipPrevious, contentDescription = "上一问", tint = palette.primaryText, modifier = Modifier.size(26.dp))
-                }
-
-                Spacer(Modifier.width(26.dp))
-
-                Box(
-                    modifier = Modifier
-                        .size(68.dp)
-                        .clip(CircleShape)
+                        .size(72.dp)
+                        .graphicsLayer {
+                            scaleX = playScale
+                            scaleY = playScale
+                        }
+                        .clip(RoundedCornerShape(playCorner))
                         .background(palette.accent)
-                        .clickable {
+                        .clickable(
+                            interactionSource = playInteraction,
+                            indication = LocalIndication.current
+                        ) {
                             haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                             audioManager.togglePlayPause()
                         },
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(
-                        imageVector = if (audioState.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                        contentDescription = "播放/暂停",
-                        tint = Color.White,
-                        modifier = Modifier.size(34.dp)
-                    )
-                }
-
-                Spacer(Modifier.width(26.dp))
-
-                Box(
-                    modifier = Modifier
-                        .size(50.dp)
-                        .clip(CircleShape)
-                        .background(palette.elevatedSurface)
-                        .clickable {
-                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            audioManager.playNextTrack()
+                    AnimatedContent(
+                        targetState = audioState.isPlaying,
+                        transitionSpec = {
+                            (fadeIn(tween(150)) + scaleIn(initialScale = 0.72f, animationSpec = AppMotion.expressiveSpring()))
+                                .togetherWith(fadeOut(tween(110)) + scaleOut(targetScale = 0.72f))
                         },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(Icons.Filled.SkipNext, contentDescription = "下一问", tint = palette.primaryText, modifier = Modifier.size(26.dp))
+                        label = "playPauseIcon"
+                    ) { playingNow ->
+                        Icon(
+                            imageVector = if (playingNow) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                            contentDescription = "播放/暂停",
+                            tint = palette.onAccent,
+                            modifier = Modifier.size(36.dp)
+                        )
+                    }
                 }
+
+                Spacer(Modifier.width(24.dp))
+
+                TransportIconPill(
+                    icon = Icons.Filled.SkipNext,
+                    contentDescription = "下一问",
+                    onClick = {
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        audioManager.playNextTrack()
+                    }
+                )
             }
 
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(16.dp))
 
             val loopMode = studyState.settings.audioLoopMode
             val loopIcon = when (loopMode) {
@@ -478,15 +566,15 @@ fun AudioPlayerScreen(
                 Row(
                     modifier = Modifier
                         .weight(1f)
-                        .clip(RoundedCornerShape(11.dp))
-                        .background(palette.elevatedSurface)
+                        .clip(RoundedCornerShape(13.dp))
+                        .background(palette.surfaceContainer)
                         .clickable {
                             haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             val all = AudioLoopMode.entries
                             val next = all[(all.indexOf(loopMode) + 1) % all.size]
                             store.updateSettings { it.copy(audioLoopMode = next) }
                         }
-                        .padding(vertical = 9.dp),
+                        .padding(vertical = 10.dp),
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -496,20 +584,34 @@ fun AudioPlayerScreen(
                 }
 
                 val activeTimer = audioState.sleepTimerOption != SleepTimerOption.OFF
+                val timerBg by animateColorAsState(
+                    targetValue = if (activeTimer) palette.gold else palette.surfaceContainer,
+                    animationSpec = AppMotion.colorTween(),
+                    label = "sleepTimerBg"
+                )
+                val timerFg by animateColorAsState(
+                    targetValue = if (activeTimer) {
+                        if (palette.isDark) Color(0xFF1A1200) else Color.White
+                    } else {
+                        palette.primaryText
+                    },
+                    animationSpec = AppMotion.colorTween(),
+                    label = "sleepTimerFg"
+                )
                 Row(
                     modifier = Modifier
                         .weight(1f)
-                        .clip(RoundedCornerShape(11.dp))
-                        .background(if (activeTimer) palette.gold else palette.elevatedSurface)
+                        .clip(RoundedCornerShape(13.dp))
+                        .background(timerBg)
                         .clickable { showSleepDialog = true }
-                        .padding(vertical = 9.dp),
+                        .padding(vertical = 10.dp),
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(
                         imageVector = if (activeTimer) Icons.Filled.Bedtime else Icons.Filled.Timer,
                         contentDescription = null,
-                        tint = if (activeTimer) Color.White else palette.primaryText,
+                        tint = timerFg,
                         modifier = Modifier.size(15.dp)
                     )
                     Spacer(Modifier.width(4.dp))
@@ -517,17 +619,17 @@ fun AudioPlayerScreen(
                         text = audioState.sleepTimerOption.shortTitle,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = if (activeTimer) Color.White else palette.primaryText
+                        color = timerFg
                     )
                 }
 
                 Row(
                     modifier = Modifier
                         .weight(1f)
-                        .clip(RoundedCornerShape(11.dp))
-                        .background(palette.elevatedSurface)
+                        .clip(RoundedCornerShape(13.dp))
+                        .background(palette.surfaceContainer)
                         .clickable { showPlaylistSheet = true }
-                        .padding(vertical = 9.dp),
+                        .padding(vertical = 10.dp),
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -543,86 +645,64 @@ fun AudioPlayerScreen(
             }
         }
 
-        // Speed & Scope Card
-        EditorialCard(cornerRadius = 16.dp, padding = 14.dp) {
+        // Speed & Scope Card with Fluid Sliding Segmented Controls
+        EditorialCard(cornerRadius = 20.dp, padding = 16.dp) {
             Row(modifier = Modifier.fillMaxWidth()) {
-                Text("朗读语速", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = palette.secondaryText)
+                Text("朗读语速", fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = palette.secondaryText)
                 Spacer(Modifier.weight(1f))
                 Text(
                     text = String.format("%.2gx", studyState.settings.speechRateMultiplier),
-                    fontSize = 12.sp,
+                    fontSize = 12.5.sp,
                     fontWeight = FontWeight.Bold,
                     color = palette.accent
                 )
             }
-            Spacer(Modifier.height(8.dp))
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                speedPresets.forEach { preset ->
-                    val selected = kotlin.math.abs(studyState.settings.speechRateMultiplier - preset) < 0.03f
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(9.dp))
-                            .background(if (selected) palette.accent else palette.elevatedSurface)
-                            .clickable {
-                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                store.updateSettings { it.copy(speechRateMultiplier = preset) }
-                                audioManager.applyAudioSettingsChange()
-                            }
-                            .padding(vertical = 7.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = String.format("%.2gx", preset),
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = if (selected) Color.White else palette.primaryText
-                        )
-                    }
-                }
-            }
+            Spacer(Modifier.height(9.dp))
+            val nearestSpeed = speedPresets.minByOrNull { kotlin.math.abs(it - studyState.settings.speechRateMultiplier) } ?: 1.0f
+            AnimatedSegmentedControl(
+                items = speedSegments,
+                selected = nearestSpeed,
+                onSelect = { preset ->
+                    store.updateSettings { it.copy(speechRateMultiplier = preset) }
+                    audioManager.applyAudioSettingsChange()
+                },
+                trackColor = palette.surfaceContainer,
+                activeThumbColor = palette.accent,
+                activeContentColor = palette.onAccent,
+                inactiveContentColor = palette.primaryText,
+                cornerRadius = 13.dp,
+                height = 38.dp
+            )
 
-            Spacer(Modifier.height(12.dp))
-            HorizontalDivider(color = palette.border, thickness = 0.8.dp)
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(14.dp))
+            HorizontalDivider(color = palette.border.copy(alpha = 0.55f), thickness = 0.6.dp)
+            Spacer(Modifier.height(13.dp))
 
-            Text("听背内容范围", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = palette.secondaryText)
-            Spacer(Modifier.height(8.dp))
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                AudioPlayScope.entries.forEach { playScope ->
-                    val selected = studyState.settings.audioScope == playScope
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(9.dp))
-                            .background(if (selected) palette.accent else palette.elevatedSurface)
-                            .clickable {
-                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                store.updateSettings { it.copy(audioScope = playScope) }
-                                audioManager.applyAudioSettingsChange()
-                            }
-                            .padding(vertical = 8.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = playScope.title,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = if (selected) Color.White else palette.primaryText
-                        )
-                    }
-                }
-            }
+            Text("听背内容范围", fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = palette.secondaryText)
+            Spacer(Modifier.height(9.dp))
+            AnimatedSegmentedControl(
+                items = scopeSegments,
+                selected = studyState.settings.audioScope,
+                onSelect = { playScope ->
+                    store.updateSettings { it.copy(audioScope = playScope) }
+                    audioManager.applyAudioSettingsChange()
+                },
+                trackColor = palette.surfaceContainer,
+                activeThumbColor = palette.accent,
+                activeContentColor = palette.onAccent,
+                inactiveContentColor = palette.primaryText,
+                cornerRadius = 13.dp,
+                height = 40.dp
+            )
 
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(11.dp))
             Text(
                 text = "支持锁屏与后台连续播放，通勤、散步或睡前佩戴蓝牙耳机也可直接切题。",
                 fontSize = 11.5.sp,
-                color = palette.secondaryText
+                color = palette.secondaryText,
+                lineHeight = 17.sp
             )
         }
-
-        Spacer(Modifier.height(12.dp))
     }
 
     if (showVoicePicker) {
@@ -649,19 +729,20 @@ fun AudioPlayerScreen(
         ModalBottomSheet(
             onDismissRequest = { showPlaylistSheet = false },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = palette.surface
+            containerColor = palette.surfaceLow,
+            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
         ) {
             Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
                 Text(
                     text = "魔笛16题 · 32小问队列",
-                    fontSize = 17.sp,
+                    fontSize = 18.sp,
                     fontWeight = FontWeight.Bold,
                     color = palette.primaryText
                 )
                 Spacer(Modifier.height(10.dp))
                 LazyColumn(
-                    modifier = Modifier.fillMaxWidth().height(420.dp),
-                    contentPadding = PaddingValues(bottom = 24.dp),
+                    modifier = Modifier.fillMaxWidth().height(430.dp),
+                    contentPadding = PaddingValues(bottom = 26.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     store.repository.topics.forEach { topic ->
@@ -670,7 +751,7 @@ fun AudioPlayerScreen(
                                 text = "第 ${topic.id} 题 · ${topic.subjectCategory.shortName} · ${topic.shortTitle}",
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = topic.subjectCategory.badgeColor,
+                                color = topic.subjectCategory.badgeColor.adaptiveTint(palette.isDark),
                                 modifier = Modifier.padding(top = 8.dp, bottom = 2.dp)
                             )
                         }
@@ -680,8 +761,8 @@ fun AudioPlayerScreen(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(11.dp))
-                                    .background(if (isCurrent) palette.accentSoft else palette.elevatedSurface.copy(alpha = 0.6f))
+                                    .clip(RoundedCornerShape(13.dp))
+                                    .background(if (isCurrent) palette.accentSoft else palette.surface)
                                     .clickable {
                                         audioManager.play(sq)
                                         showPlaylistSheet = false
@@ -701,7 +782,7 @@ fun AudioPlayerScreen(
                                         text = "${sq.shortCode} · ${sq.mindMapTitle}",
                                         fontSize = 13.5.sp,
                                         fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Medium,
-                                        color = if (isCurrent) palette.accent else palette.primaryText,
+                                        color = if (isCurrent) palette.onAccentContainer else palette.primaryText,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
@@ -728,6 +809,7 @@ fun AudioPlayerScreen(
     if (showSleepDialog) {
         AlertDialog(
             onDismissRequest = { showSleepDialog = false },
+            shape = RoundedCornerShape(24.dp),
             containerColor = palette.surface,
             title = { Text("睡前定时关闭", fontWeight = FontWeight.Bold, color = palette.primaryText) },
             text = {
@@ -737,20 +819,20 @@ fun AudioPlayerScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(10.dp))
+                                .clip(RoundedCornerShape(12.dp))
                                 .background(if (selected) palette.accentSoft else Color.Transparent)
                                 .clickable {
                                     audioManager.setSleepTimer(option)
                                     showSleepDialog = false
                                 }
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                                .padding(horizontal = 12.dp, vertical = 11.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
                                 text = option.title,
                                 fontSize = 14.sp,
                                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-                                color = if (selected) palette.accent else palette.primaryText,
+                                color = if (selected) palette.onAccentContainer else palette.primaryText,
                                 modifier = Modifier.weight(1f)
                             )
                             if (selected) {
@@ -766,6 +848,41 @@ fun AudioPlayerScreen(
                 }
             }
         )
+    }
+}
+
+@Composable
+private fun TransportIconPill(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    contentDescription: String,
+    onClick: () -> Unit
+) {
+    val palette = LocalAppPalette.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.90f else 1f,
+        animationSpec = AppMotion.expressiveSpring(),
+        label = "transportScale"
+    )
+
+    Box(
+        modifier = Modifier
+            .size(52.dp)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .clip(CircleShape)
+            .background(palette.surfaceContainer)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = LocalIndication.current,
+                onClick = onClick
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(icon, contentDescription = contentDescription, tint = palette.primaryText, modifier = Modifier.size(26.dp))
     }
 }
 
@@ -790,13 +907,14 @@ fun VoicePickerBottomSheet(
             onDismiss()
         },
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = palette.background
+        containerColor = palette.surfaceLow,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .padding(start = 16.dp, end = 16.dp, bottom = 28.dp),
+                .padding(start = 16.dp, end = 16.dp, bottom = 30.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -804,7 +922,7 @@ fun VoicePickerBottomSheet(
                 Spacer(Modifier.width(6.dp))
                 Text(
                     text = "内置离线女声（零流量 · 秒播）",
-                    fontSize = 15.sp,
+                    fontSize = 15.5.sp,
                     fontWeight = FontWeight.Bold,
                     color = palette.primaryText
                 )
@@ -843,7 +961,7 @@ fun VoicePickerBottomSheet(
                 Spacer(Modifier.width(6.dp))
                 Text(
                     text = "自定义在线大模型语音",
-                    fontSize = 15.sp,
+                    fontSize = 15.5.sp,
                     fontWeight = FontWeight.Bold,
                     color = palette.primaryText,
                     modifier = Modifier.weight(1f)
@@ -856,12 +974,12 @@ fun VoicePickerBottomSheet(
                             audioManager.stopPreview()
                             onOpenCustomSettings()
                         }
-                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                        .padding(horizontal = 11.dp, vertical = 5.5.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(Icons.Filled.Tune, contentDescription = null, tint = palette.accent, modifier = Modifier.size(14.dp))
+                    Icon(Icons.Filled.Tune, contentDescription = null, tint = palette.onAccentContainer, modifier = Modifier.size(14.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("配置接口", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = palette.accent)
+                    Text("配置接口", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = palette.onAccentContainer)
                 }
             }
 
@@ -881,7 +999,7 @@ fun VoicePickerBottomSheet(
                     }
                 )
             } else {
-                EditorialCard(cornerRadius = 14.dp, padding = 13.dp, onClick = {
+                EditorialCard(cornerRadius = 18.dp, padding = 14.dp, onClick = {
                     audioManager.stopPreview()
                     onOpenCustomSettings()
                 }) {
@@ -928,10 +1046,10 @@ private fun VoiceRowItem(
 ) {
     val palette = LocalAppPalette.current
     EditorialCard(
-        cornerRadius = 14.dp,
-        padding = 13.dp,
-        borderColor = if (isSelected) palette.accent else palette.border,
-        borderWidth = if (isSelected) 1.5.dp else 0.8.dp
+        cornerRadius = 18.dp,
+        padding = 14.dp,
+        borderColor = if (isSelected) palette.accent else null,
+        borderWidth = if (isSelected) 1.5.dp else 0.5.dp
     ) {
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Row(
@@ -958,7 +1076,7 @@ private fun VoiceRowItem(
                         Spacer(Modifier.width(6.dp))
                         CapsuleBadge(
                             text = voice.badge,
-                            backgroundColor = if (voice.isOnline) Color(0xFF24639C) else Color(0xFF2E8B57)
+                            backgroundColor = if (voice.isOnline) Color(0xFF24639C) else Color(0xFF1F7F4D)
                         )
                     }
                     Spacer(Modifier.height(2.dp))
@@ -984,7 +1102,7 @@ private fun VoiceRowItem(
                 Icon(
                     imageVector = if (isPreviewing) Icons.Filled.Stop else Icons.Filled.PlayArrow,
                     contentDescription = null,
-                    tint = if (isPreviewing) Color.White else palette.accent,
+                    tint = if (isPreviewing) palette.onAccent else palette.onAccentContainer,
                     modifier = Modifier.size(14.dp)
                 )
                 Spacer(Modifier.width(3.dp))
@@ -992,7 +1110,7 @@ private fun VoiceRowItem(
                     text = if (isPreviewing) "停止" else "试听",
                     fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,
-                    color = if (isPreviewing) Color.White else palette.accent
+                    color = if (isPreviewing) palette.onAccent else palette.onAccentContainer
                 )
             }
         }

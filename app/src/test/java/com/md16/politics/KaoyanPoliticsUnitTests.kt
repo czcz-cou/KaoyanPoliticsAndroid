@@ -13,6 +13,7 @@ import com.md16.politics.data.XiFocusRepository
 import com.md16.politics.data.XiFocusStore
 import com.md16.politics.data.Xiao4Repository
 import com.md16.politics.data.Xiao4Store
+import com.md16.politics.model.AppThemePreference
 import com.md16.politics.model.AudioPlayScope
 import com.md16.politics.model.CustomTTSConfig
 import com.md16.politics.model.MasteryLevel
@@ -20,6 +21,8 @@ import com.md16.politics.model.PersistedStudyState
 import com.md16.politics.model.SpeechSegment
 import com.md16.politics.model.SubjectCategory
 import com.md16.politics.ui.components.ClozeMatcher
+import com.md16.politics.ui.theme.AppPalette
+import com.md16.politics.ui.theme.resolvesDark
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -317,5 +320,34 @@ class KaoyanPoliticsUnitTests {
             listOf("矛盾具有特殊性"),
             reloaded.effectiveClozeKeywords(outlineKey, defaults = listOf("默认"), useOnlyCustom = false)
         )
+    }
+
+    @Test
+    fun testThemePreferencesDynamicFallbackAndPersistenceCompatibility() {
+        assertFalse(AppThemePreference.PAPER.resolvesDark(systemDark = true))
+        assertFalse(AppThemePreference.LIGHT.resolvesDark(systemDark = true))
+        assertTrue(AppThemePreference.DARK.resolvesDark(systemDark = false))
+        assertFalse(AppThemePreference.DYNAMIC.resolvesDark(systemDark = false))
+        assertTrue(AppThemePreference.DYNAMIC.resolvesDark(systemDark = true))
+
+        val paper = AppPalette.forPreference(AppThemePreference.PAPER)
+        val light = AppPalette.forPreference(AppThemePreference.LIGHT)
+        val dark = AppPalette.forPreference(AppThemePreference.DARK)
+        val dynamicFallbackDark = AppPalette.forPreference(AppThemePreference.DYNAMIC, systemDark = true, dynamicScheme = null)
+
+        assertFalse(paper.isDark)
+        assertFalse(light.isDark)
+        assertTrue(dark.isDark)
+        assertTrue(dynamicFallbackDark.isDark)
+
+        // Ensure legacy persisted JSON values decode cleanly alongside new DYNAMIC theme
+        for (pref in AppThemePreference.entries) {
+            val state = PersistedStudyState(
+                settings = com.md16.politics.model.AppSettings(themePreference = pref)
+            )
+            val encoded = PersistenceIO.json.encodeToString(PersistedStudyState.serializer(), state)
+            val decoded = PersistenceIO.json.decodeFromString(PersistedStudyState.serializer(), encoded)
+            assertEquals(pref, decoded.settings.themePreference)
+        }
     }
 }

@@ -3,7 +3,7 @@ package com.md16.politics.ui.screens
 import android.app.DatePickerDialog
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.Canvas
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -13,11 +13,15 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -29,13 +33,12 @@ import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.Backup
 import androidx.compose.material.icons.filled.Book
 import androidx.compose.material.icons.filled.CalendarMonth
-import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.FormatSize
 import androidx.compose.material.icons.filled.GridView
-import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Tune
@@ -63,9 +66,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -84,10 +87,16 @@ import com.md16.politics.model.SubjectCategory
 import com.md16.politics.model.XiFocusSection
 import com.md16.politics.model.Xiao4Set
 import com.md16.politics.model.Xiao4Subject
+import com.md16.politics.ui.theme.AnimatedCircularProgress
+import com.md16.politics.ui.theme.AnimatedLinearProgress
+import com.md16.politics.ui.theme.AppMotion
 import com.md16.politics.ui.theme.EditorialCard
 import com.md16.politics.ui.theme.FloatingToast
 import com.md16.politics.ui.theme.LocalAppPalette
+import com.md16.politics.ui.theme.adaptiveTint
+import com.md16.politics.ui.theme.formatPercent
 import com.md16.politics.ui.theme.rememberToastController
+import com.md16.politics.ui.theme.supportsDynamicColor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -105,6 +114,7 @@ fun StatsSettingsScreen(
 ) {
     val palette = LocalAppPalette.current
     val context = LocalContext.current
+    val haptics = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     val toast = rememberToastController()
 
@@ -209,6 +219,9 @@ fun StatsSettingsScreen(
         StudyBook.XI_FOCUS -> xiFocusStore.bookmarkedTopics(xiState).size
     }
 
+    val topInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val navInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+
     Box(modifier = Modifier.fillMaxSize().background(palette.background)) {
         Column(
             modifier = Modifier
@@ -217,19 +230,20 @@ fun StatsSettingsScreen(
                 .padding(
                     start = 16.dp,
                     end = 16.dp,
-                    top = 12.dp,
-                    bottom = if (hasMiniPlayer) 92.dp else 24.dp
+                    top = topInset + 14.dp,
+                    bottom = navInset + if (hasMiniPlayer) 168.dp else 102.dp
                 ),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             Text(
                 text = "进度与设置",
-                fontSize = 26.sp,
+                fontSize = 28.sp,
                 fontWeight = FontWeight.ExtraBold,
+                letterSpacing = (-0.5).sp,
                 color = palette.primaryText
             )
 
-            // Scalable Horizontal Book Switcher
+            // Animated Book Switcher tinted by book accent
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -244,40 +258,74 @@ fun StatsSettingsScreen(
                         StudyBook.HANDBOOK -> Icons.Filled.Book
                         StudyBook.XI_FOCUS -> Icons.Filled.Flag
                     }
-                    val shape = RoundedCornerShape(11.dp)
+                    val bookAccent = when (book) {
+                        StudyBook.MD16 -> palette.bookMd16Accent
+                        StudyBook.XIAO4 -> palette.bookXiao4Accent
+                        StudyBook.HANDBOOK -> palette.bookHandbookAccent
+                        StudyBook.XI_FOCUS -> palette.bookXiFocusAccent
+                    }
+                    val activeFg = if (palette.isDark) Color(0xFF101317) else Color.White
+                    val chipBg by animateColorAsState(
+                        targetValue = if (selected) bookAccent else palette.surface,
+                        animationSpec = AppMotion.colorTween(),
+                        label = "statsBookBg_${book.name}"
+                    )
+                    val chipFg by animateColorAsState(
+                        targetValue = if (selected) activeFg else palette.primaryText,
+                        animationSpec = AppMotion.colorTween(),
+                        label = "statsBookFg_${book.name}"
+                    )
+                    val shape = RoundedCornerShape(14.dp)
                     Row(
                         modifier = Modifier
                             .clip(shape)
-                            .background(if (selected) palette.accent else palette.surface)
-                            .border(0.9.dp, if (selected) palette.accent else palette.border, shape)
-                            .clickable { selectedBook = book }
-                            .padding(horizontal = 14.dp, vertical = 9.dp),
+                            .background(chipBg)
+                            .border(0.7.dp, if (selected) bookAccent else palette.border.copy(alpha = 0.65f), shape)
+                            .clickable {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                selectedBook = book
+                            }
+                            .padding(horizontal = 14.dp, vertical = 9.5.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
                             imageVector = icon,
                             contentDescription = null,
-                            tint = if (selected) Color.White else palette.primaryText,
-                            modifier = Modifier.size(14.dp)
+                            tint = chipFg,
+                            modifier = Modifier.size(15.dp)
                         )
                         Spacer(Modifier.width(5.dp))
                         Text(
                             text = book.statsShortTitle,
                             fontSize = 13.5.sp,
                             fontWeight = FontWeight.Bold,
-                            color = if (selected) Color.White else palette.primaryText
+                            color = chipFg
                         )
                     }
                 }
             }
 
-            // Countdown & Mastery Hero Card
-            val heroGradient = when (selectedBook) {
-                StudyBook.MD16 -> listOf(Color(0xFF9C1F27), Color(0xFFC63A32))
-                StudyBook.XIAO4 -> listOf(Color(0xFF1B6B50), Color(0xFF2A8C68))
-                StudyBook.HANDBOOK -> listOf(Color(0xFF1E517B), Color(0xFF2E74A6))
-                StudyBook.XI_FOCUS -> listOf(Color(0xFF8A3B12), Color(0xFFC05621))
-            }
+            // Animated Countdown & Mastery Hero Card
+            val targetStart by animateColorAsState(
+                targetValue = when (selectedBook) {
+                    StudyBook.MD16 -> Color(0xFF9E1F28)
+                    StudyBook.XIAO4 -> Color(0xFF146B4E)
+                    StudyBook.HANDBOOK -> Color(0xFF1C4F7C)
+                    StudyBook.XI_FOCUS -> Color(0xFF8C3B14)
+                },
+                animationSpec = AppMotion.colorTween(300),
+                label = "heroGradStart"
+            )
+            val targetEnd by animateColorAsState(
+                targetValue = when (selectedBook) {
+                    StudyBook.MD16 -> Color(0xFFD03E36)
+                    StudyBook.XIAO4 -> Color(0xFF28966F)
+                    StudyBook.HANDBOOK -> Color(0xFF2F78B0)
+                    StudyBook.XI_FOCUS -> Color(0xFFC95C24)
+                },
+                animationSpec = AppMotion.colorTween(300),
+                label = "heroGradEnd"
+            )
             val heroTitle = when (selectedBook) {
                 StudyBook.MD16 -> "魔笛 16 题 · 掌握总览"
                 StudyBook.XIAO4 -> "肖四主观题 · 掌握总览"
@@ -287,12 +335,12 @@ fun StatsSettingsScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(20.dp))
-                    .background(Brush.linearGradient(heroGradient))
-                    .padding(18.dp),
+                    .clip(RoundedCornerShape(24.dp))
+                    .background(Brush.linearGradient(listOf(targetStart, targetEnd)))
+                    .padding(20.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
                         text = heroTitle,
                         fontSize = 11.5.sp,
@@ -301,20 +349,31 @@ fun StatsSettingsScreen(
                         modifier = Modifier
                             .clip(CircleShape)
                             .background(Color.White.copy(alpha = 0.18f))
-                            .padding(horizontal = 8.dp, vertical = 3.dp)
+                            .padding(horizontal = 9.dp, vertical = 3.5.dp)
                     )
 
                     Row(verticalAlignment = Alignment.Bottom) {
-                        Text("距初试", fontSize = 14.sp, color = Color.White.copy(alpha = 0.9f), modifier = Modifier.padding(bottom = 4.dp))
-                        Spacer(Modifier.width(5.dp))
+                        Text(
+                            "距初试",
+                            fontSize = 14.sp,
+                            color = Color.White.copy(alpha = 0.9f),
+                            modifier = Modifier.padding(bottom = 5.dp)
+                        )
+                        Spacer(Modifier.width(6.dp))
                         Text(
                             text = "${store.daysUntilExam(studyState)}",
-                            fontSize = 34.sp,
+                            fontSize = 36.sp,
                             fontWeight = FontWeight.ExtraBold,
                             color = Color.White
                         )
                         Spacer(Modifier.width(4.dp))
-                        Text("天", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color.White.copy(alpha = 0.9f), modifier = Modifier.padding(bottom = 4.dp))
+                        Text(
+                            "天",
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White.copy(alpha = 0.9f),
+                            modifier = Modifier.padding(bottom = 5.dp)
+                        )
                     }
 
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -331,28 +390,18 @@ fun StatsSettingsScreen(
                     }
                 }
 
-                Box(modifier = Modifier.size(82.dp), contentAlignment = Alignment.Center) {
-                    Canvas(modifier = Modifier.size(82.dp)) {
-                        val stroke = Stroke(width = 9.dp.toPx(), cap = StrokeCap.Round)
-                        drawArc(
-                            color = Color.White.copy(alpha = 0.22f),
-                            startAngle = 0f,
-                            sweepAngle = 360f,
-                            useCenter = false,
-                            style = stroke
-                        )
-                        drawArc(
-                            color = Color(0xFFFAD782),
-                            startAngle = -90f,
-                            sweepAngle = 360f * ratio,
-                            useCenter = false,
-                            style = stroke
-                        )
-                    }
+                Box(modifier = Modifier.size(84.dp), contentAlignment = Alignment.Center) {
+                    AnimatedCircularProgress(
+                        progress = ratio,
+                        modifier = Modifier.size(84.dp),
+                        strokeWidth = 9.dp,
+                        trackColor = Color.White.copy(alpha = 0.22f),
+                        indicatorColor = Color(0xFFFAD782)
+                    )
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(
-                            text = "${(ratio * 100f).roundToInt()}%",
-                            fontSize = 16.sp,
+                            text = formatPercent(ratio),
+                            fontSize = 16.5.sp,
                             fontWeight = FontWeight.ExtraBold,
                             color = Color.White
                         )
@@ -370,10 +419,10 @@ fun StatsSettingsScreen(
             }
 
             // Category Progress Bars
-            EditorialCard(cornerRadius = 16.dp, padding = 14.dp) {
+            EditorialCard(cornerRadius = 20.dp, padding = 16.dp) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Filled.GridView, contentDescription = null, tint = palette.primaryText, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(6.dp))
+                    Icon(Icons.Filled.GridView, contentDescription = null, tint = palette.primaryText, modifier = Modifier.size(17.dp))
+                    Spacer(Modifier.width(7.dp))
                     Text(
                         text = when (selectedBook) {
                             StudyBook.MD16 -> "魔笛16题 · 五科掌握分布（共 32 小问）"
@@ -381,20 +430,20 @@ fun StatsSettingsScreen(
                             StudyBook.HANDBOOK -> "背诵手册 · 五科掌握分布（共 55 考点）"
                             StudyBook.XI_FOCUS -> "习思想重点 · 11 板块掌握分布（共 ${xiFocusStore.repository.topics.size} 专题）"
                         },
-                        fontSize = 14.sp,
+                        fontSize = 14.5.sp,
                         fontWeight = FontWeight.Bold,
                         color = palette.primaryText
                     )
                 }
-                Spacer(Modifier.height(12.dp))
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Spacer(Modifier.height(13.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(11.dp)) {
                     when (selectedBook) {
                         StudyBook.MD16 -> {
                             SubjectCategory.entries.forEach { cat ->
                                 val info = store.subjectProgress(cat, studyState)
                                 SubjectProgressBarRow(
                                     name = cat.fullName,
-                                    color = cat.badgeColor,
+                                    color = cat.badgeColor.adaptiveTint(palette.isDark),
                                     detail = "熟记 ${info.mastered}/${info.total} 小问",
                                     ratio = info.ratio
                                 )
@@ -406,17 +455,17 @@ fun StatsSettingsScreen(
                                 val info = xiao4Store.setProgress(s, xiao4State)
                                 SubjectProgressBarRow(
                                     name = "终极预测${s.shortName}（第 34–38 题）",
-                                    color = s.badgeColor,
+                                    color = s.badgeColor.adaptiveTint(palette.isDark),
                                     detail = "熟记 ${info.mastered}/${info.total} 小问",
                                     ratio = info.ratio
                                 )
                             }
-                            HorizontalDivider(color = palette.border, thickness = 0.8.dp)
+                            HorizontalDivider(color = palette.border.copy(alpha = 0.55f), thickness = 0.6.dp)
                             Xiao4Subject.entries.forEach { sub ->
                                 val info = xiao4Store.subjectProgress(sub, xiao4State)
                                 SubjectProgressBarRow(
                                     name = sub.fullName,
-                                    color = sub.badgeColor,
+                                    color = sub.badgeColor.adaptiveTint(palette.isDark),
                                     detail = "熟记 ${info.mastered}/${info.total} 小问",
                                     ratio = info.ratio
                                 )
@@ -428,7 +477,7 @@ fun StatsSettingsScreen(
                                 val info = handbookStore.subjectProgress(cat, handbookState)
                                 SubjectProgressBarRow(
                                     name = cat.fullName,
-                                    color = cat.badgeColor,
+                                    color = cat.badgeColor.adaptiveTint(palette.isDark),
                                     detail = "熟记 ${info.mastered}/${info.total} 考点",
                                     ratio = info.ratio
                                 )
@@ -440,7 +489,7 @@ fun StatsSettingsScreen(
                                 val info = xiFocusStore.sectionProgress(sec, xiState)
                                 SubjectProgressBarRow(
                                     name = sec.fullName,
-                                    color = sec.badgeColor,
+                                    color = sec.badgeColor.adaptiveTint(palette.isDark),
                                     detail = "熟记 ${info.mastered}/${info.total} 专题",
                                     ratio = info.ratio
                                 )
@@ -450,47 +499,58 @@ fun StatsSettingsScreen(
                 }
             }
 
-            // Appearance Settings
-            EditorialCard(cornerRadius = 16.dp, padding = 14.dp) {
+            // Visual Material 3 Theme & Typography Settings Card
+            EditorialCard(cornerRadius = 20.dp, padding = 16.dp) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Filled.FormatSize, contentDescription = null, tint = palette.primaryText, modifier = Modifier.size(17.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("护眼外观与排版", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = palette.primaryText)
+                    Icon(Icons.Filled.FormatSize, contentDescription = null, tint = palette.primaryText, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(7.dp))
+                    Text("护眼主题与排版", fontSize = 14.5.sp, fontWeight = FontWeight.Bold, color = palette.primaryText)
                 }
                 Spacer(Modifier.height(12.dp))
 
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    AppThemePreference.entries.forEach { pref ->
-                        val selected = studyState.settings.themePreference == pref
-                        val icon = when (pref) {
-                            AppThemePreference.PAPER -> Icons.Filled.Book
-                            AppThemePreference.LIGHT -> Icons.Filled.LightMode
-                            AppThemePreference.DARK -> Icons.Filled.DarkMode
-                        }
-                        Column(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(11.dp))
-                                .background(if (selected) palette.accent else palette.elevatedSurface)
-                                .clickable { store.updateSettings { it.copy(themePreference = pref) } }
-                                .padding(vertical = 10.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
+                // 2x2 Visual Theme Swatch Cards (Paper / Light / Dark / Dynamic Material You)
+                val themeOptions = if (supportsDynamicColor()) {
+                    AppThemePreference.entries
+                } else {
+                    listOf(AppThemePreference.PAPER, AppThemePreference.LIGHT, AppThemePreference.DARK)
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    themeOptions.chunked(2).forEach { rowItems ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Icon(icon, contentDescription = null, tint = if (selected) Color.White else palette.primaryText, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.height(4.dp))
-                            Text(pref.title, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = if (selected) Color.White else palette.primaryText)
+                            rowItems.forEach { pref ->
+                                ThemeSwatchCard(
+                                    pref = pref,
+                                    selected = studyState.settings.themePreference == pref,
+                                    modifier = Modifier.weight(1f),
+                                    onClick = {
+                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        store.updateSettings { it.copy(themePreference = pref) }
+                                    }
+                                )
+                            }
+                            if (rowItems.size == 1) {
+                                Spacer(Modifier.weight(1f))
+                            }
                         }
                     }
                 }
 
-                Spacer(Modifier.height(12.dp))
-                HorizontalDivider(color = palette.border, thickness = 0.8.dp)
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(14.dp))
+                HorizontalDivider(color = palette.border.copy(alpha = 0.55f), thickness = 0.6.dp)
+                Spacer(Modifier.height(11.dp))
 
                 Row(modifier = Modifier.fillMaxWidth()) {
                     Text("背诵字号大小", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = palette.secondaryText)
                     Spacer(Modifier.weight(1f))
-                    Text("${(studyState.settings.fontSizeScale * 100f).roundToInt()}%", fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = palette.accent)
+                    Text(
+                        "${(studyState.settings.fontSizeScale * 100f).roundToInt()}%",
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = palette.accent
+                    )
                 }
                 Slider(
                     value = studyState.settings.fontSizeScale,
@@ -500,7 +560,11 @@ fun StatsSettingsScreen(
                     },
                     valueRange = 0.85f..1.25f,
                     steps = 7,
-                    colors = SliderDefaults.colors(thumbColor = palette.accent, activeTrackColor = palette.accent)
+                    colors = SliderDefaults.colors(
+                        thumbColor = palette.accent,
+                        activeTrackColor = palette.accent,
+                        inactiveTrackColor = palette.surfaceContainer
+                    )
                 )
                 Text(
                     text = "预览：任何成功的实践都是真理与价值的统一。",
@@ -508,13 +572,13 @@ fun StatsSettingsScreen(
                     color = palette.primaryText,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(palette.elevatedSurface.copy(alpha = 0.65f))
-                        .padding(10.dp)
+                        .clip(RoundedCornerShape(13.dp))
+                        .background(palette.surfaceLow)
+                        .padding(12.dp)
                 )
 
                 Spacer(Modifier.height(12.dp))
-                HorizontalDivider(color = palette.border, thickness = 0.8.dp)
+                HorizontalDivider(color = palette.border.copy(alpha = 0.55f), thickness = 0.6.dp)
                 Spacer(Modifier.height(6.dp))
 
                 SettingsSwitchRow(
@@ -540,19 +604,20 @@ fun StatsSettingsScreen(
             }
 
             // Voice & Exam Date Settings
-            EditorialCard(cornerRadius = 16.dp, padding = 14.dp) {
+            EditorialCard(cornerRadius = 20.dp, padding = 16.dp) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Filled.Tune, contentDescription = null, tint = palette.primaryText, modifier = Modifier.size(17.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("语音与备考目标", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = palette.primaryText)
+                    Icon(Icons.Filled.Tune, contentDescription = null, tint = palette.primaryText, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(7.dp))
+                    Text("语音与备考目标", fontSize = 14.5.sp, fontWeight = FontWeight.Bold, color = palette.primaryText)
                 }
                 Spacer(Modifier.height(12.dp))
 
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
                         .clickable { showVoicePicker = true }
-                        .padding(vertical = 4.dp),
+                        .padding(vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
@@ -566,15 +631,14 @@ fun StatsSettingsScreen(
                     Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = palette.secondaryText)
                 }
 
-                Spacer(Modifier.height(10.dp))
-                HorizontalDivider(color = palette.border, thickness = 0.8.dp)
-                Spacer(Modifier.height(10.dp))
+                HorizontalDivider(color = palette.border.copy(alpha = 0.55f), thickness = 0.6.dp, modifier = Modifier.padding(vertical = 6.dp))
 
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
                         .clickable { showCustomTTSSettings = true }
-                        .padding(vertical = 4.dp),
+                        .padding(vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
@@ -592,13 +656,12 @@ fun StatsSettingsScreen(
                     Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = palette.secondaryText)
                 }
 
-                Spacer(Modifier.height(10.dp))
-                HorizontalDivider(color = palette.border, thickness = 0.8.dp)
-                Spacer(Modifier.height(10.dp))
+                HorizontalDivider(color = palette.border.copy(alpha = 0.55f), thickness = 0.6.dp, modifier = Modifier.padding(vertical = 6.dp))
 
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
                         .clickable {
                             val current = runCatching { LocalDate.parse(studyState.settings.examDateIso) }
                                 .getOrDefault(LocalDate.of(2026, 12, 19))
@@ -613,7 +676,7 @@ fun StatsSettingsScreen(
                                 current.dayOfMonth
                             ).show()
                         }
-                        .padding(vertical = 4.dp),
+                        .padding(vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
@@ -622,9 +685,9 @@ fun StatsSettingsScreen(
                     }
                     Row(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(9.dp))
-                            .background(palette.elevatedSurface)
-                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                            .clip(CircleShape)
+                            .background(palette.surfaceContainer)
+                            .padding(horizontal = 11.dp, vertical = 6.5.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(Icons.Filled.CalendarMonth, contentDescription = null, tint = palette.accent, modifier = Modifier.size(15.dp))
@@ -639,21 +702,21 @@ fun StatsSettingsScreen(
                 }
             }
 
-            // Full Backup & Restore Card (all 4 books, API key stripped)
-            EditorialCard(cornerRadius = 16.dp, padding = 14.dp) {
+            // Full Backup & Restore Card
+            EditorialCard(cornerRadius = 20.dp, padding = 16.dp) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Filled.Backup, contentDescription = null, tint = palette.primaryText, modifier = Modifier.size(17.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("数据备份与换机恢复", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = palette.primaryText)
+                    Icon(Icons.Filled.Backup, contentDescription = null, tint = palette.primaryText, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(7.dp))
+                    Text("数据备份与换机恢复", fontSize = 14.5.sp, fontWeight = FontWeight.Bold, color = palette.primaryText)
                 }
                 Spacer(Modifier.height(6.dp))
                 Text(
                     text = "一键打包全部四本书的掌握状态、收藏、自定义挖空与个人笔记为 JSON 文件，换机或重装随时无损恢复；敏感 API Key 不会写入备份文件。",
-                    fontSize = 11.5.sp,
+                    fontSize = 12.sp,
                     color = palette.secondaryText,
-                    lineHeight = 16.5.sp
+                    lineHeight = 17.5.sp
                 )
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(12.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -661,25 +724,25 @@ fun StatsSettingsScreen(
                     Row(
                         modifier = Modifier
                             .weight(1f)
-                            .clip(RoundedCornerShape(11.dp))
+                            .clip(RoundedCornerShape(14.dp))
                             .background(palette.accentSoft)
                             .clickable { exportBackupLauncher.launch(BackupManager.suggestedFileName()) }
-                            .padding(vertical = 10.dp),
+                            .padding(vertical = 11.dp),
                         horizontalArrangement = Arrangement.Center,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(Icons.Filled.Download, contentDescription = null, tint = palette.accent, modifier = Modifier.size(16.dp))
+                        Icon(Icons.Filled.Download, contentDescription = null, tint = palette.onAccentContainer, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(5.dp))
-                        Text("导出备份", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = palette.accent)
+                        Text("导出备份", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = palette.onAccentContainer)
                     }
 
                     Row(
                         modifier = Modifier
                             .weight(1f)
-                            .clip(RoundedCornerShape(11.dp))
-                            .background(palette.elevatedSurface)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(palette.surfaceContainer)
                             .clickable { importBackupLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) }
-                            .padding(vertical = 10.dp),
+                            .padding(vertical = 11.dp),
                         horizontalArrangement = Arrangement.Center,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -690,7 +753,7 @@ fun StatsSettingsScreen(
                 }
             }
 
-            // Scalable Single Selected-Book Reset Button
+            // Single Selected-Book Reset Button
             ResetDangerButton(
                 title = "重置「${selectedBook.statsShortTitle}」的背诵进度",
                 modifier = Modifier.fillMaxWidth()
@@ -701,7 +764,9 @@ fun StatsSettingsScreen(
 
         FloatingToast(
             message = toast.message,
-            modifier = Modifier.align(Alignment.TopCenter)
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .padding(top = topInset)
         )
     }
 
@@ -733,6 +798,7 @@ fun StatsSettingsScreen(
                 pendingRestoreRaw = null
                 pendingRestorePayload = null
             },
+            shape = RoundedCornerShape(24.dp),
             containerColor = palette.surface,
             title = { Text("确认恢复此备份文件？", fontWeight = FontWeight.Bold, color = palette.primaryText) },
             text = {
@@ -758,7 +824,7 @@ fun StatsSettingsScreen(
                         audioManager.refreshCustomVoiceAvailability()
                         toast.show("已成功恢复全部四书备份进度！", durationMs = 2400L)
                     }.onFailure { err ->
-                        toast.show("恢复失败：${err.message ?: "请重试"}", durationMs = 2400L)
+                        toast.show("恢复失败：${err.message ?: "请重试"}", durationMs = 2600L)
                     }
                 }) {
                     Text("确认恢复", color = palette.accent, fontWeight = FontWeight.Bold)
@@ -778,6 +844,7 @@ fun StatsSettingsScreen(
     if (showResetConfirm) {
         AlertDialog(
             onDismissRequest = { showResetConfirm = false },
+            shape = RoundedCornerShape(24.dp),
             containerColor = palette.surface,
             title = { Text("确认重置「${selectedBook.statsShortTitle}」背诵进度？", fontWeight = FontWeight.Bold, color = palette.primaryText) },
             text = { Text("仅清空「${selectedBook.statsShortTitle}」的掌握状态、收藏、自定义挖空与笔记，完全不影响其他资料板块。", color = palette.secondaryText) },
@@ -805,20 +872,107 @@ fun StatsSettingsScreen(
 }
 
 @Composable
+private fun ThemeSwatchCard(
+    pref: AppThemePreference,
+    selected: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    val palette = LocalAppPalette.current
+    val (swatchCanvas, swatchCard, swatchAccent, subtitle) = when (pref) {
+        AppThemePreference.PAPER -> Quad(Color(0xFFF3EEE4), Color(0xFFFFFDF9), Color(0xFFA6222B), "暖白纸感")
+        AppThemePreference.LIGHT -> Quad(Color(0xFFF4F6FA), Color(0xFFFFFFFF), Color(0xFFB3232E), "清爽瓷白")
+        AppThemePreference.DARK -> Quad(Color(0xFF0F1116), Color(0xFF1E222B), Color(0xFFF07B82), "深邃护眼")
+        AppThemePreference.DYNAMIC -> Quad(palette.background, palette.accentSoft, palette.accent, "壁纸随动")
+    }
+    val borderCol by animateColorAsState(
+        targetValue = if (selected) palette.accent else palette.border.copy(alpha = 0.65f),
+        animationSpec = AppMotion.colorTween(),
+        label = "themeBorder_${pref.name}"
+    )
+    val bgCol by animateColorAsState(
+        targetValue = if (selected) palette.accentSoft.copy(alpha = if (palette.isDark) 0.55f else 0.45f) else palette.surfaceLow,
+        animationSpec = AppMotion.colorTween(),
+        label = "themeBg_${pref.name}"
+    )
+
+    Row(
+        modifier = modifier
+            .clip(RoundedCornerShape(15.dp))
+            .background(bgCol)
+            .border(if (selected) 1.6.dp else 0.7.dp, borderCol, RoundedCornerShape(15.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 11.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        // Miniature color swatch preview
+        Box(
+            modifier = Modifier
+                .size(30.dp)
+                .clip(CircleShape)
+                .background(swatchCanvas)
+                .border(0.8.dp, palette.border, CircleShape),
+            contentAlignment = Alignment.Center
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(16.dp)
+                    .clip(CircleShape)
+                    .background(swatchCard),
+                contentAlignment = Alignment.Center
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(8.dp)
+                        .clip(CircleShape)
+                        .background(swatchAccent)
+                )
+            }
+        }
+        Spacer(Modifier.width(9.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = pref.title,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold,
+                color = palette.primaryText
+            )
+            Text(
+                text = subtitle,
+                fontSize = 10.5.sp,
+                color = palette.secondaryText
+            )
+        }
+        if (selected) {
+            Icon(
+                imageVector = Icons.Filled.CheckCircle,
+                contentDescription = null,
+                tint = palette.accent,
+                modifier = Modifier.size(17.dp)
+            )
+        }
+    }
+}
+
+private data class Quad<A, B, C, D>(val a: A, val b: B, val c: C, val d: D)
+
+@Composable
 private fun StatPill(title: String, count: Int, color: Color, modifier: Modifier = Modifier) {
     val palette = LocalAppPalette.current
-    val shape = RoundedCornerShape(13.dp)
-    Column(
-        modifier = modifier
-            .clip(shape)
-            .background(palette.surface)
-            .border(0.8.dp, palette.border, shape)
-            .padding(vertical = 10.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
+    EditorialCard(
+        modifier = modifier,
+        cornerRadius = 16.dp,
+        padding = 11.dp,
+        shadowElevation = 0.5.dp
     ) {
-        Text("$count", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = color)
-        Spacer(Modifier.height(2.dp))
-        Text(title, fontSize = 11.sp, color = palette.secondaryText)
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text("$count", fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, color = color)
+            Spacer(Modifier.height(2.dp))
+            Text(title, fontSize = 11.sp, color = palette.secondaryText)
+        }
     }
 }
 
@@ -830,23 +984,12 @@ private fun SubjectProgressBarRow(name: String, color: Color, detail: String, ra
             Text(name, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = palette.primaryText, modifier = Modifier.weight(1f))
             Text(detail, fontSize = 11.sp, color = palette.secondaryText)
         }
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(7.dp)
-                .clip(CircleShape)
-                .background(palette.elevatedSurface)
-        ) {
-            if (ratio > 0f) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(ratio.coerceIn(0.04f, 1f))
-                        .height(7.dp)
-                        .clip(CircleShape)
-                        .background(color)
-                )
-            }
-        }
+        AnimatedLinearProgress(
+            progress = ratio,
+            height = 7.dp,
+            trackColor = palette.surfaceContainer,
+            fillColor = color
+        )
     }
 }
 
@@ -859,7 +1002,9 @@ private fun SettingsSwitchRow(
 ) {
     val palette = LocalAppPalette.current
     Row(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(modifier = Modifier.weight(1f)) {
@@ -869,7 +1014,10 @@ private fun SettingsSwitchRow(
         Switch(
             checked = checked,
             onCheckedChange = onCheckedChange,
-            colors = SwitchDefaults.colors(checkedTrackColor = palette.accent)
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = palette.onAccent,
+                checkedTrackColor = palette.accent
+            )
         )
     }
 }
@@ -878,14 +1026,14 @@ private fun SettingsSwitchRow(
 private fun ResetDangerButton(title: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val palette = LocalAppPalette.current
     val dangerRed = palette.danger
-    val shape = RoundedCornerShape(13.dp)
+    val shape = RoundedCornerShape(16.dp)
     Row(
         modifier = modifier
             .clip(shape)
             .background(palette.surface)
-            .border(1.dp, dangerRed.copy(alpha = 0.35f), shape)
+            .border(0.9.dp, dangerRed.copy(alpha = 0.35f), shape)
             .clickable(onClick = onClick)
-            .padding(vertical = 12.dp, horizontal = 8.dp),
+            .padding(vertical = 13.dp, horizontal = 10.dp),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically
     ) {

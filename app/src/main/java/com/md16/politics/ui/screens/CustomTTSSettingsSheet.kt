@@ -56,8 +56,10 @@ import com.md16.politics.audio.AudioPlaybackManager
 import com.md16.politics.data.StudyStore
 import com.md16.politics.model.CustomTTSConfig
 import com.md16.politics.model.CustomTTSProtocol
+import com.md16.politics.ui.theme.AnimatedSegmentedControl
 import com.md16.politics.ui.theme.EditorialCard
 import com.md16.politics.ui.theme.LocalAppPalette
+import com.md16.politics.ui.theme.SegmentItem
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -106,7 +108,8 @@ fun CustomTTSSettingsSheet(
             onDismiss()
         },
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = palette.background
+        containerColor = palette.surfaceLow,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
     ) {
         Column(
             modifier = Modifier
@@ -125,17 +128,18 @@ fun CustomTTSSettingsSheet(
                 )
                 Text(
                     text = "保存",
-                    fontSize = 14.sp,
+                    fontSize = 13.5.sp,
                     fontWeight = FontWeight.Bold,
-                    color = palette.accent,
+                    color = palette.onAccent,
                     modifier = Modifier
                         .clip(CircleShape)
+                        .background(palette.accent)
                         .clickable {
                             store.updateSettings { it.copy(customTTS = draft) }
                             audioManager.refreshCustomVoiceAvailability(selectCustomIfReady = draft.isReady)
                             onDismiss()
                         }
-                        .padding(horizontal = 10.dp, vertical = 6.dp)
+                        .padding(horizontal = 16.dp, vertical = 7.dp)
                 )
             }
 
@@ -170,27 +174,20 @@ fun CustomTTSSettingsSheet(
             EditorialCard(cornerRadius = 15.dp, padding = 13.dp) {
                 Text("接口协议", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = palette.secondaryText)
                 Spacer(Modifier.height(6.dp))
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    CustomTTSProtocol.entries.forEach { proto ->
-                        val selected = draft.protocolType == proto
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(if (selected) palette.accent else palette.elevatedSurface)
-                                .clickable { draft = draft.copy(protocolType = proto) }
-                                .padding(vertical = 9.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = proto.title,
-                                fontSize = 12.5.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = if (selected) Color.White else palette.primaryText
-                            )
-                        }
-                    }
+                val protoSegments = remember {
+                    CustomTTSProtocol.entries.map { SegmentItem(it, it.title) }
                 }
+                AnimatedSegmentedControl(
+                    items = protoSegments,
+                    selected = draft.protocolType,
+                    onSelect = { proto -> draft = draft.copy(protocolType = proto) },
+                    trackColor = palette.surfaceContainer,
+                    activeThumbColor = palette.accent,
+                    activeContentColor = palette.onAccent,
+                    inactiveContentColor = palette.primaryText,
+                    cornerRadius = 12.dp,
+                    height = 38.dp
+                )
 
                 Spacer(Modifier.height(12.dp))
                 ConfigInputField(

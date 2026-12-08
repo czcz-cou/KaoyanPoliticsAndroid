@@ -1,8 +1,11 @@
 package com.md16.politics.ui.screens
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,8 +32,6 @@ import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Lightbulb
-import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -50,9 +51,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -65,6 +64,9 @@ import com.md16.politics.ui.components.ClozeEditorSheet
 import com.md16.politics.ui.components.ClozeEditorTarget
 import com.md16.politics.ui.components.ClozeParagraphCard
 import com.md16.politics.ui.components.ReciteModeToolbar
+import com.md16.politics.ui.theme.AnimatedBookmarkButton
+import com.md16.politics.ui.theme.AnimatedSegmentedControl
+import com.md16.politics.ui.theme.AppMotion
 import com.md16.politics.ui.theme.EditorialCard
 import com.md16.politics.ui.theme.FloatingToast
 import com.md16.politics.ui.theme.LocalAppPalette
@@ -72,6 +74,7 @@ import com.md16.politics.ui.theme.MasterySelectorDock
 import com.md16.politics.ui.theme.NoteEditorDialog
 import com.md16.politics.ui.theme.PersonalNoteCard
 import com.md16.politics.ui.theme.PrevNextTopicBar
+import com.md16.politics.ui.theme.SegmentItem
 import com.md16.politics.ui.theme.rememberToastController
 
 private enum class Xiao4ContentTab(val label: String) {
@@ -89,9 +92,9 @@ fun Xiao4DetailScreen(
     onBack: () -> Unit
 ) {
     val palette = LocalAppPalette.current
-    val haptics = LocalHapticFeedback.current
     val toast = rememberToastController()
     val listState = rememberLazyListState()
+    val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
 
     val studyState by studyStore.state.collectAsState()
     val xiao4State by xiao4Store.state.collectAsState()
@@ -124,16 +127,17 @@ fun Xiao4DetailScreen(
     }
 
     Scaffold(
+        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         containerColor = palette.background,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
             TopAppBar(
-                windowInsets = WindowInsets(0, 0, 0, 0),
+                scrollBehavior = scrollBehavior,
                 title = {
                     Text(
                         text = "${currentQuestion.shortCode}(${currentSub.index})",
                         fontWeight = FontWeight.Bold,
-                        fontSize = 17.sp,
+                        fontSize = 18.sp,
                         color = palette.primaryText
                     )
                 },
@@ -147,19 +151,18 @@ fun Xiao4DetailScreen(
                     }
                 },
                 actions = {
-                    IconButton(onClick = {
-                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        val saved = xiao4Store.toggleBookmark(currentSub.id)
-                        toast.show(if (saved) "已加入收藏夹" else "已取消收藏")
-                    }) {
-                        Icon(
-                            imageVector = if (currentProgress.isBookmarked) Icons.Filled.Star else Icons.Filled.StarBorder,
-                            contentDescription = "收藏",
-                            tint = if (currentProgress.isBookmarked) palette.gold else palette.secondaryText
-                        )
-                    }
+                    AnimatedBookmarkButton(
+                        isBookmarked = currentProgress.isBookmarked,
+                        onToggle = {
+                            val saved = xiao4Store.toggleBookmark(currentSub.id)
+                            toast.show(if (saved) "已加入收藏夹" else "已取消收藏")
+                        }
+                    )
                 },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = palette.surface)
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = palette.background,
+                    scrolledContainerColor = palette.surfaceContainer
+                )
             )
         },
         bottomBar = {
@@ -183,11 +186,11 @@ fun Xiao4DetailScreen(
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                // Unified Question Hero Card (Replaces 3 stacked boxes)
-                item {
-                    EditorialCard(cornerRadius = 16.dp, padding = 15.dp) {
+                // Unified Expressive Question Hero Card
+                item(key = "hero_${currentQuestion.id}") {
+                    EditorialCard(cornerRadius = 22.dp, padding = 16.dp) {
                         Row(
-                            horizontalArrangement = Arrangement.spacedBy(7.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
@@ -198,158 +201,120 @@ fun Xiao4DetailScreen(
                                 modifier = Modifier
                                     .clip(CircleShape)
                                     .background(palette.emeraldSoft)
-                                    .padding(horizontal = 8.dp, vertical = 3.dp)
+                                    .padding(horizontal = 9.dp, vertical = 3.dp)
                             )
                             Text(
                                 text = currentQuestion.subjectCategory.chipTitle,
-                                fontSize = 11.5.sp,
+                                fontSize = 12.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = palette.secondaryText
                             )
                         }
 
-                        Spacer(Modifier.height(8.dp))
+                        Spacer(Modifier.height(9.dp))
 
                         Text(
                             text = currentQuestion.title,
-                            fontSize = 16.sp,
+                            fontSize = 16.5.sp,
                             fontWeight = FontWeight.Bold,
                             color = palette.primaryText,
-                            lineHeight = 22.sp
+                            lineHeight = 23.sp
                         )
 
                         if (currentQuestion.subQuestions.size > 1) {
-                            Spacer(Modifier.height(11.dp))
+                            Spacer(Modifier.height(12.dp))
+                            val subSegments = currentQuestion.subQuestions.map { sq ->
+                                val prog = xiao4Store.progress(sq.id, xiao4State)
+                                SegmentItem(
+                                    value = sq.index,
+                                    label = "第 (${sq.index}) 问",
+                                    dotColor = prog.mastery.displayColor(palette.isDark)
+                                )
+                            }
+                            AnimatedSegmentedControl(
+                                items = subSegments,
+                                selected = selectedSubIndex,
+                                onSelect = { selectedSubIndex = it },
+                                trackColor = palette.surfaceContainer,
+                                activeThumbColor = palette.surface,
+                                activeContentColor = palette.primaryText,
+                                inactiveContentColor = palette.secondaryText,
+                                cornerRadius = 13.dp,
+                                height = 38.dp
+                            )
+                        }
+
+                        Spacer(Modifier.height(12.dp))
+                        HorizontalDivider(color = palette.border.copy(alpha = 0.55f), thickness = 0.6.dp)
+                        Spacer(Modifier.height(11.dp))
+
+                        AnimatedContent(
+                            targetState = currentSub.question,
+                            transitionSpec = {
+                                fadeIn(tween(180, easing = AppMotion.Standard))
+                                    .togetherWith(fadeOut(tween(120, easing = AppMotion.Standard)))
+                            },
+                            label = "xiao4QuestionStem"
+                        ) { questionText ->
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(11.dp))
-                                    .background(palette.elevatedSurface)
-                                    .padding(3.dp),
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    .height(IntrinsicSize.Min),
+                                verticalAlignment = Alignment.Top
                             ) {
-                                currentQuestion.subQuestions.forEach { sq ->
-                                    val active = selectedSubIndex == sq.index
-                                    val prog = xiao4Store.progress(sq.id, xiao4State)
-                                    Row(
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .clip(RoundedCornerShape(8.5.dp))
-                                            .background(if (active) palette.surface else Color.Transparent)
-                                            .clickable {
-                                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                selectedSubIndex = sq.index
-                                            }
-                                            .padding(vertical = 7.dp),
-                                        horizontalArrangement = Arrangement.Center,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(6.5.dp)
-                                                .clip(CircleShape)
-                                                .background(prog.mastery.displayColor(palette.isDark))
-                                        )
-                                        Spacer(Modifier.width(5.dp))
-                                        Text(
-                                            text = "第 (${sq.index}) 问",
-                                            fontSize = 12.5.sp,
-                                            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                                            color = if (active) palette.primaryText else palette.secondaryText
-                                        )
-                                    }
-                                }
+                                Box(
+                                    modifier = Modifier
+                                        .width(3.5.dp)
+                                        .fillMaxHeight()
+                                        .clip(CircleShape)
+                                        .background(emerald)
+                                )
+                                Spacer(Modifier.width(10.dp))
+                                Text(
+                                    text = questionText,
+                                    fontSize = (15f * studyState.settings.fontSizeScale).sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = palette.primaryText,
+                                    lineHeight = (23f * studyState.settings.fontSizeScale).sp
+                                )
                             }
-                        }
-
-                        Spacer(Modifier.height(11.dp))
-                        HorizontalDivider(color = palette.border.copy(alpha = 0.65f), thickness = 0.7.dp)
-                        Spacer(Modifier.height(10.dp))
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
-                            verticalAlignment = Alignment.Top
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .width(3.dp)
-                                    .fillMaxHeight()
-                                    .clip(CircleShape)
-                                    .background(emerald)
-                            )
-                            Spacer(Modifier.width(9.dp))
-                            Text(
-                                text = currentSub.question,
-                                fontSize = (15f * studyState.settings.fontSizeScale).sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = palette.primaryText,
-                                lineHeight = (22.5f * studyState.settings.fontSizeScale).sp
-                            )
                         }
                     }
                 }
 
-                // Content Source Switcher: Appendix Fast-Recite (Default) | Full Reference Answer
+                // Sliding Emerald Content Switcher: Appendix Fast-Recite (Default) | Full Reference Answer
                 if (hasAppendix) {
-                    item {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Xiao4ContentTab.entries.forEach { tab ->
-                                val active = activeTab == tab
-                                val countLabel = if (tab == Xiao4ContentTab.APPENDIX) {
-                                    "${outlineParagraphs.size}条"
-                                } else {
-                                    "${currentSub.paragraphs.size}段"
-                                }
-                                val shape = RoundedCornerShape(11.dp)
-                                Row(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .clip(shape)
-                                        .background(if (active) Color(0xFF1B6B50) else palette.surface)
-                                        .border(
-                                            0.7.dp,
-                                            if (active) Color(0xFF1B6B50) else palette.border.copy(alpha = 0.75f),
-                                            shape
-                                        )
-                                        .clickable {
-                                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                            contentTab = tab
-                                        }
-                                        .padding(vertical = 9.dp),
-                                    horizontalArrangement = Arrangement.Center,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Icon(
-                                        imageVector = if (tab == Xiao4ContentTab.APPENDIX) Icons.Filled.Bolt else Icons.Filled.Description,
-                                        contentDescription = null,
-                                        tint = if (active) Color.White else palette.secondaryText,
-                                        modifier = Modifier.size(14.dp)
-                                    )
-                                    Spacer(Modifier.width(4.dp))
-                                    Text(
-                                        text = tab.label,
-                                        fontSize = 13.5.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = if (active) Color.White else palette.secondaryText
-                                    )
-                                    Spacer(Modifier.width(4.dp))
-                                    Text(
-                                        text = countLabel,
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = if (active) Color.White.copy(alpha = 0.88f) else palette.secondaryText.copy(alpha = 0.7f)
-                                    )
-                                }
-                            }
-                        }
+                    item(key = "content_tab") {
+                        val contentSegments = listOf(
+                            SegmentItem(
+                                value = Xiao4ContentTab.APPENDIX,
+                                label = Xiao4ContentTab.APPENDIX.label,
+                                icon = Icons.Filled.Bolt,
+                                badge = "${outlineParagraphs.size}条"
+                            ),
+                            SegmentItem(
+                                value = Xiao4ContentTab.FULL_ANSWER,
+                                label = Xiao4ContentTab.FULL_ANSWER.label,
+                                icon = Icons.Filled.Description,
+                                badge = "${currentSub.paragraphs.size}段"
+                            )
+                        )
+                        AnimatedSegmentedControl(
+                            items = contentSegments,
+                            selected = activeTab,
+                            onSelect = { contentTab = it },
+                            trackColor = palette.surfaceContainer,
+                            activeThumbColor = emerald,
+                            activeContentColor = palette.onEmerald,
+                            inactiveContentColor = palette.secondaryText,
+                            cornerRadius = 15.dp,
+                            height = 44.dp
+                        )
                     }
                 }
 
                 // Compact Single-Row Mode Toolbar
-                item {
+                item(key = "mode_toolbar") {
                     ReciteModeToolbar(
                         mode = reciteMode,
                         onModeChange = { reciteMode = it },
@@ -359,15 +324,14 @@ fun Xiao4DetailScreen(
                 }
 
                 if (activeTab == Xiao4ContentTab.APPENDIX) {
-                    // Compact outline theme & memory hint strip
                     if (currentSub.outlineTitle.isNotEmpty() || currentSub.answerNote.isNotEmpty()) {
-                        item {
+                        item(key = "appendix_hint_${currentSub.id}") {
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(palette.emeraldSoft.copy(alpha = 0.7f))
-                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(palette.emeraldSoft.copy(alpha = if (palette.isDark) 0.72f else 0.78f))
+                                    .padding(horizontal = 14.dp, vertical = 11.dp),
                                 verticalArrangement = Arrangement.spacedBy(5.dp)
                             ) {
                                 if (currentSub.outlineTitle.isNotEmpty()) {
@@ -376,15 +340,17 @@ fun Xiao4DetailScreen(
                                             imageVector = Icons.Filled.Bookmark,
                                             contentDescription = null,
                                             tint = emerald,
-                                            modifier = Modifier.padding(top = 2.dp).size(13.dp)
+                                            modifier = Modifier
+                                                .padding(top = 2.dp)
+                                                .size(14.dp)
                                         )
-                                        Spacer(Modifier.width(5.dp))
+                                        Spacer(Modifier.width(6.dp))
                                         Text(
                                             text = currentSub.outlineTitle,
-                                            fontSize = 12.sp,
+                                            fontSize = 12.5.sp,
                                             fontWeight = FontWeight.Bold,
                                             color = emerald,
-                                            lineHeight = 17.sp
+                                            lineHeight = 18.sp
                                         )
                                     }
                                 }
@@ -394,14 +360,16 @@ fun Xiao4DetailScreen(
                                             imageVector = Icons.Filled.Lightbulb,
                                             contentDescription = null,
                                             tint = palette.gold,
-                                            modifier = Modifier.padding(top = 2.dp).size(13.dp)
+                                            modifier = Modifier
+                                                .padding(top = 2.dp)
+                                                .size(14.dp)
                                         )
-                                        Spacer(Modifier.width(5.dp))
+                                        Spacer(Modifier.width(6.dp))
                                         Text(
                                             text = currentSub.answerNote,
                                             fontSize = 12.sp,
                                             color = palette.secondaryText,
-                                            lineHeight = 17.sp
+                                            lineHeight = 18.sp
                                         )
                                     }
                                 }
@@ -409,10 +377,11 @@ fun Xiao4DetailScreen(
                         }
                     }
 
-                    // Appendix section header
-                    item {
+                    item(key = "appendix_header") {
                         Row(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 3.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
@@ -430,7 +399,6 @@ fun Xiao4DetailScreen(
                         }
                     }
 
-                    // Appendix Cloze Cards (default + custom cloze!)
                     itemsIndexed(
                         outlineParagraphs,
                         key = { idx, para -> "outline_${currentSub.id}_${idx}_${para.stableId}" }
@@ -464,41 +432,45 @@ fun Xiao4DetailScreen(
                                     defaultKeywords = para.clozeKeywords
                                 )
                             },
-                            onSpeakParagraph = null
+                            onSpeakParagraph = null,
+                            modifier = Modifier.animateItem()
                         )
                     }
                 } else {
                     if (currentSub.answerNote.isNotEmpty()) {
-                        item {
+                        item(key = "answer_note_${currentSub.id}") {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(palette.goldSoft.copy(alpha = 0.6f))
-                                    .padding(horizontal = 12.dp, vertical = 9.dp),
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(palette.goldSoft.copy(alpha = if (palette.isDark) 0.72f else 0.78f))
+                                    .padding(horizontal = 14.dp, vertical = 10.dp),
                                 verticalAlignment = Alignment.Top
                             ) {
                                 Icon(
                                     imageVector = Icons.Filled.Lightbulb,
                                     contentDescription = null,
                                     tint = palette.gold,
-                                    modifier = Modifier.padding(top = 2.dp).size(14.dp)
+                                    modifier = Modifier
+                                        .padding(top = 2.dp)
+                                        .size(14.dp)
                                 )
-                                Spacer(Modifier.width(6.dp))
+                                Spacer(Modifier.width(7.dp))
                                 Text(
                                     text = currentSub.answerNote,
                                     fontSize = 12.sp,
                                     color = palette.secondaryText,
-                                    lineHeight = 17.sp
+                                    lineHeight = 18.sp
                                 )
                             }
                         }
                     }
 
-                    // Full Reference Answer Section header
-                    item {
+                    item(key = "answer_header") {
                         Row(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 3.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
@@ -516,7 +488,6 @@ fun Xiao4DetailScreen(
                         }
                     }
 
-                    // Reference answer paragraphs
                     itemsIndexed(
                         currentSub.paragraphs,
                         key = { idx, para -> "ans_${currentSub.id}_${idx}_${para.stableId}" }
@@ -550,13 +521,14 @@ fun Xiao4DetailScreen(
                                     defaultKeywords = para.clozeKeywords
                                 )
                             },
-                            onSpeakParagraph = null
+                            onSpeakParagraph = null,
+                            modifier = Modifier.animateItem()
                         )
                     }
                 }
 
                 // Personal note card
-                item {
+                item(key = "personal_note") {
                     PersonalNoteCard(
                         note = currentProgress.personalNote,
                         placeholder = "记录自己的口诀、万能答题模板或串联关键词…",
@@ -568,7 +540,7 @@ fun Xiao4DetailScreen(
                 }
 
                 // Prev / Next question bar
-                item {
+                item(key = "prev_next") {
                     val prev = xiao4Store.repository.previousQuestion(currentQuestion.id)
                     val next = xiao4Store.repository.nextQuestion(currentQuestion.id)
                     PrevNextTopicBar(
@@ -589,6 +561,10 @@ fun Xiao4DetailScreen(
                             }
                         }
                     )
+                }
+
+                item(key = "bottom_spacer") {
+                    Spacer(Modifier.height(6.dp))
                 }
             }
 

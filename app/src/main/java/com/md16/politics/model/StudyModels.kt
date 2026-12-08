@@ -65,7 +65,8 @@ enum class ReciteMode(val title: String) {
 enum class AppThemePreference(val title: String) {
     PAPER("纸质护眼"),
     LIGHT("纯净浅色"),
-    DARK("深色夜间")
+    DARK("深色夜间"),
+    DYNAMIC("莫奈取色")
 }
 
 @Serializable
@@ -262,7 +263,7 @@ data class SubjectProgressInfo(
 data class StudyBackupPayload(
     val schemaVersion: Int = 1,
     val exportedAtEpochMs: Long = 0L,
-    val appVersion: String = "2.6.0",
+    val appVersion: String = "2.8.0",
     val md16: PersistedStudyState = PersistedStudyState(),
     val xiao4: PersistedXiao4State = PersistedXiao4State(),
     val handbook: PersistedHandbookState = PersistedHandbookState(),

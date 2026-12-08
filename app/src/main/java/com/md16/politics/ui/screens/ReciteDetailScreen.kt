@@ -1,7 +1,13 @@
 package com.md16.politics.ui.screens
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -14,19 +20,15 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material.icons.filled.PauseCircle
-import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -46,11 +48,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.md16.politics.audio.AudioPlaybackManager
@@ -63,6 +62,9 @@ import com.md16.politics.ui.components.ClozeEditorTarget
 import com.md16.politics.ui.components.ClozeParagraphCard
 import com.md16.politics.ui.components.MindMapCard
 import com.md16.politics.ui.components.ReciteModeToolbar
+import com.md16.politics.ui.theme.AnimatedBookmarkButton
+import com.md16.politics.ui.theme.AnimatedSegmentedControl
+import com.md16.politics.ui.theme.AppMotion
 import com.md16.politics.ui.theme.EditorialCard
 import com.md16.politics.ui.theme.FloatingToast
 import com.md16.politics.ui.theme.LocalAppPalette
@@ -70,6 +72,7 @@ import com.md16.politics.ui.theme.MasterySelectorDock
 import com.md16.politics.ui.theme.NoteEditorDialog
 import com.md16.politics.ui.theme.PersonalNoteCard
 import com.md16.politics.ui.theme.PrevNextTopicBar
+import com.md16.politics.ui.theme.SegmentItem
 import com.md16.politics.ui.theme.rememberToastController
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -82,9 +85,9 @@ fun ReciteDetailScreen(
     onBack: () -> Unit
 ) {
     val palette = LocalAppPalette.current
-    val haptics = LocalHapticFeedback.current
     val toast = rememberToastController()
     val listState = rememberLazyListState()
+    val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
 
     val studyState by store.state.collectAsState()
     val audioState by audioManager.uiState.collectAsState()
@@ -114,16 +117,17 @@ fun ReciteDetailScreen(
     }
 
     Scaffold(
+        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         containerColor = palette.background,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
             TopAppBar(
-                windowInsets = WindowInsets(0, 0, 0, 0),
+                scrollBehavior = scrollBehavior,
                 title = {
                     Text(
                         text = "第 ${currentTopic.id} 题",
                         fontWeight = FontWeight.Bold,
-                        fontSize = 17.sp,
+                        fontSize = 18.sp,
                         color = palette.primaryText
                     )
                 },
@@ -144,30 +148,34 @@ fun ReciteDetailScreen(
                             else -> audioManager.play(activeSub)
                         }
                     }) {
-                        Icon(
-                            imageVector = if (isSpeakingThis && audioState.isPlaying) {
-                                Icons.Filled.PauseCircle
-                            } else {
-                                Icons.Filled.Headphones
+                        AnimatedContent(
+                            targetState = isSpeakingThis && audioState.isPlaying,
+                            transitionSpec = {
+                                (fadeIn(tween(150)) + scaleIn(initialScale = 0.78f))
+                                    .togetherWith(fadeOut(tween(120)) + scaleOut(targetScale = 0.78f))
                             },
-                            contentDescription = "磨耳朵朗读",
-                            tint = palette.accent
-                        )
+                            label = "detailAudioBtn"
+                        ) { playingNow ->
+                            Icon(
+                                imageVector = if (playingNow) Icons.Filled.PauseCircle else Icons.Filled.Headphones,
+                                contentDescription = "磨耳朵朗读",
+                                tint = palette.accent
+                            )
+                        }
                     }
 
-                    IconButton(onClick = {
-                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        val saved = store.toggleBookmark(activeSub.id)
-                        toast.show(if (saved) "已加入收藏夹" else "已取消收藏")
-                    }) {
-                        Icon(
-                            imageVector = if (currentProgress.isBookmarked) Icons.Filled.Star else Icons.Filled.StarBorder,
-                            contentDescription = "收藏",
-                            tint = if (currentProgress.isBookmarked) palette.gold else palette.secondaryText
-                        )
-                    }
+                    AnimatedBookmarkButton(
+                        isBookmarked = currentProgress.isBookmarked,
+                        onToggle = {
+                            val saved = store.toggleBookmark(activeSub.id)
+                            toast.show(if (saved) "已加入收藏夹" else "已取消收藏")
+                        }
+                    )
                 },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = palette.surface)
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = palette.background,
+                    scrolledContainerColor = palette.surfaceContainer
+                )
             )
         },
         bottomBar = {
@@ -191,118 +199,106 @@ fun ReciteDetailScreen(
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                // Unified Topic Hero Card (Header + Sub-question Switcher + Question Stem)
-                item {
-                    EditorialCard(cornerRadius = 16.dp, padding = 15.dp) {
+                // Unified Topic Hero Card
+                item(key = "hero_${currentTopic.id}") {
+                    EditorialCard(cornerRadius = 22.dp, padding = 16.dp) {
                         Row(
-                            horizontalArrangement = Arrangement.spacedBy(7.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
                                 text = currentTopic.subjectCategory.shortName,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = palette.accent,
+                                color = palette.onAccentContainer,
                                 modifier = Modifier
                                     .clip(CircleShape)
                                     .background(palette.accentSoft)
-                                    .padding(horizontal = 8.dp, vertical = 3.dp)
+                                    .padding(horizontal = 9.dp, vertical = 3.dp)
                             )
                             currentTopic.tags.firstOrNull()?.let { tag ->
                                 Text(
                                     text = tag,
-                                    fontSize = 11.5.sp,
+                                    fontSize = 12.sp,
                                     fontWeight = FontWeight.Medium,
                                     color = palette.secondaryText
                                 )
                             }
                         }
 
-                        Spacer(Modifier.height(8.dp))
+                        Spacer(Modifier.height(9.dp))
 
                         Text(
                             text = "第 ${currentTopic.id} 题  ${currentTopic.title}",
-                            fontSize = 16.sp,
+                            fontSize = 16.5.sp,
                             fontWeight = FontWeight.Bold,
                             color = palette.primaryText,
-                            lineHeight = 22.sp
+                            lineHeight = 23.sp
                         )
 
                         if (currentTopic.subQuestions.size > 1) {
-                            Spacer(Modifier.height(11.dp))
+                            Spacer(Modifier.height(12.dp))
+                            val subSegments = currentTopic.subQuestions.map { sq ->
+                                val prog = store.progress(sq.id, studyState)
+                                SegmentItem(
+                                    value = sq.index,
+                                    label = "第(${sq.index})问 · ${sq.mindMapTitle}",
+                                    dotColor = prog.mastery.displayColor(palette.isDark)
+                                )
+                            }
+                            AnimatedSegmentedControl(
+                                items = subSegments,
+                                selected = selectedSubIndex,
+                                onSelect = { selectedSubIndex = it },
+                                trackColor = palette.surfaceContainer,
+                                activeThumbColor = palette.surface,
+                                activeContentColor = palette.primaryText,
+                                inactiveContentColor = palette.secondaryText,
+                                cornerRadius = 13.dp,
+                                height = 38.dp
+                            )
+                        }
+
+                        Spacer(Modifier.height(12.dp))
+                        HorizontalDivider(color = palette.border.copy(alpha = 0.55f), thickness = 0.6.dp)
+                        Spacer(Modifier.height(11.dp))
+
+                        AnimatedContent(
+                            targetState = activeSub.question,
+                            transitionSpec = {
+                                fadeIn(tween(180, easing = AppMotion.Standard))
+                                    .togetherWith(fadeOut(tween(120, easing = AppMotion.Standard)))
+                            },
+                            label = "md16QuestionStem"
+                        ) { questionText ->
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(11.dp))
-                                    .background(palette.elevatedSurface)
-                                    .padding(3.dp),
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    .height(IntrinsicSize.Min),
+                                verticalAlignment = Alignment.Top
                             ) {
-                                currentTopic.subQuestions.forEach { sq ->
-                                    val isSelected = sq.index == selectedSubIndex
-                                    val prog = store.progress(sq.id, studyState)
-                                    Row(
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .clip(RoundedCornerShape(8.5.dp))
-                                            .background(if (isSelected) palette.surface else Color.Transparent)
-                                            .clickable {
-                                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                selectedSubIndex = sq.index
-                                            }
-                                            .padding(horizontal = 6.dp, vertical = 7.dp),
-                                        horizontalArrangement = Arrangement.Center,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(6.5.dp)
-                                                .clip(CircleShape)
-                                                .background(prog.mastery.displayColor(palette.isDark))
-                                        )
-                                        Spacer(Modifier.width(5.dp))
-                                        Text(
-                                            text = "第(${sq.index})问 · ${sq.mindMapTitle}",
-                                            fontSize = 11.5.sp,
-                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                            color = if (isSelected) palette.primaryText else palette.secondaryText,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-                                }
+                                Box(
+                                    modifier = Modifier
+                                        .width(3.5.dp)
+                                        .fillMaxHeight()
+                                        .clip(CircleShape)
+                                        .background(palette.accent)
+                                )
+                                Spacer(Modifier.width(10.dp))
+                                Text(
+                                    text = questionText,
+                                    fontSize = (15f * studyState.settings.fontSizeScale).sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = palette.primaryText,
+                                    lineHeight = (23f * studyState.settings.fontSizeScale).sp
+                                )
                             }
-                        }
-
-                        Spacer(Modifier.height(11.dp))
-                        HorizontalDivider(color = palette.border.copy(alpha = 0.65f), thickness = 0.7.dp)
-                        Spacer(Modifier.height(10.dp))
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
-                            verticalAlignment = Alignment.Top
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .width(3.dp)
-                                    .fillMaxHeight()
-                                    .clip(CircleShape)
-                                    .background(palette.accent)
-                            )
-                            Spacer(Modifier.width(9.dp))
-                            Text(
-                                text = activeSub.question,
-                                fontSize = (15f * studyState.settings.fontSizeScale).sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = palette.primaryText,
-                                lineHeight = (22.5f * studyState.settings.fontSizeScale).sp
-                            )
                         }
                     }
                 }
 
                 // Compact Mode toolbar
-                item {
+                item(key = "mode_toolbar") {
                     ReciteModeToolbar(
                         mode = reciteMode,
                         onModeChange = { reciteMode = it },
@@ -312,7 +308,7 @@ fun ReciteDetailScreen(
                 }
 
                 // Mind map card
-                item {
+                item(key = "mindmap_${activeSub.id}") {
                     MindMapCard(
                         subQuestion = activeSub,
                         isExpanded = isMindMapExpanded,
@@ -321,9 +317,11 @@ fun ReciteDetailScreen(
                 }
 
                 // Section header
-                item {
+                item(key = "section_header") {
                     Row(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 3.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
@@ -370,12 +368,13 @@ fun ReciteDetailScreen(
                         },
                         onSpeakParagraph = {
                             audioManager.play(subQuestion = activeSub, startingAtParagraph = idx)
-                        }
+                        },
+                        modifier = Modifier.animateItem()
                     )
                 }
 
                 // Personal note card
-                item {
+                item(key = "personal_note") {
                     PersonalNoteCard(
                         note = currentProgress.personalNote,
                         placeholder = "记录自己的谐音口诀、答题模板或易错词…",
@@ -387,7 +386,7 @@ fun ReciteDetailScreen(
                 }
 
                 // Prev / Next topic bar
-                item {
+                item(key = "prev_next") {
                     val prev = store.repository.previousTopic(currentTopic.id)
                     val next = store.repository.nextTopic(currentTopic.id)
                     PrevNextTopicBar(
@@ -408,6 +407,10 @@ fun ReciteDetailScreen(
                             }
                         }
                     )
+                }
+
+                item(key = "bottom_spacer") {
+                    Spacer(Modifier.height(6.dp))
                 }
             }
 

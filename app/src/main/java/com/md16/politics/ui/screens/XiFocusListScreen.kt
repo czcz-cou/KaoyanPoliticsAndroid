@@ -9,9 +9,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -27,9 +30,13 @@ import androidx.compose.material.icons.filled.CheckBox
 import androidx.compose.material.icons.filled.CheckBoxOutlineBlank
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -41,6 +48,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -50,8 +58,10 @@ import com.md16.politics.model.XiFocusSection
 import com.md16.politics.model.XiFocusTopic
 import com.md16.politics.ui.theme.EditorialCard
 import com.md16.politics.ui.theme.LocalAppPalette
+import com.md16.politics.ui.theme.adaptiveTint
 import kotlin.math.roundToInt
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun XiFocusListScreen(
     xiFocusStore: XiFocusStore,
@@ -61,6 +71,7 @@ fun XiFocusListScreen(
 ) {
     val palette = LocalAppPalette.current
     val state by xiFocusStore.state.collectAsState()
+    val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
 
     var selectedSection by rememberSaveable { mutableStateOf<XiFocusSection?>(null) }
     var searchText by rememberSaveable { mutableStateOf("") }
@@ -90,146 +101,163 @@ fun XiFocusListScreen(
     val masteredCount = xiFocusStore.countByMastery(MasteryLevel.MASTERED, state)
     val totalCount = xiFocusStore.repository.topics.size
     val overallPercent = (xiFocusStore.overallProgressRatio(state) * 100f).roundToInt()
+    val navInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
-    LazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(palette.background),
-        contentPadding = PaddingValues(
-            start = 16.dp,
-            end = 16.dp,
-            top = 12.dp,
-            bottom = if (hasMiniPlayer) 92.dp else 24.dp
-        ),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        item {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (onBack != null) {
-                    IconButton(onClick = onBack, modifier = Modifier.size(36.dp)) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "返回书架",
-                            tint = palette.primaryText
-                        )
+    Scaffold(
+        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+        containerColor = palette.background,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        topBar = {
+            TopAppBar(
+                scrollBehavior = scrollBehavior,
+                title = {
+                    Text(
+                        text = "习思想重点",
+                        fontSize = 21.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = palette.primaryText
+                    )
+                },
+                navigationIcon = {
+                    if (onBack != null) {
+                        IconButton(onClick = onBack) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = "返回书架",
+                                tint = palette.primaryText
+                            )
+                        }
                     }
-                    Spacer(Modifier.width(4.dp))
-                }
-                Text(
-                    text = "习思想重点",
-                    fontSize = 25.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = palette.primaryText
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = palette.background,
+                    scrolledContainerColor = palette.surfaceContainer
                 )
-            }
-        }
-
-        item {
-            SearchField(
-                value = searchText,
-                onValueChange = { searchText = it },
-                placeholder = "搜板块、专题或高频关键词…"
             )
         }
-
-        item {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                FilterChipPill(
-                    title = "全部 ($totalCount)",
-                    selected = selectedSection == null,
-                    tint = palette.accent,
-                    onClick = { selectedSection = null }
+    ) { innerPadding ->
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(top = innerPadding.calculateTopPadding()),
+            contentPadding = PaddingValues(
+                start = 16.dp,
+                end = 16.dp,
+                top = 6.dp,
+                bottom = navInset + if (hasMiniPlayer) 168.dp else 102.dp
+            ),
+            verticalArrangement = Arrangement.spacedBy(11.dp)
+        ) {
+            item(key = "search") {
+                SearchField(
+                    value = searchText,
+                    onValueChange = { searchText = it },
+                    placeholder = "搜板块、专题或高频关键词…"
                 )
-                XiFocusSection.entries.forEach { section ->
-                    val count = xiFocusStore.repository.topicsIn(section).size
-                    FilterChipPill(
-                        title = "${section.shortName} ($count)",
-                        selected = selectedSection == section,
-                        tint = section.badgeColor,
-                        onClick = {
-                            selectedSection = if (selectedSection == section) null else section
-                        }
-                    )
-                }
             }
-        }
 
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "熟记 $masteredCount/$totalCount · $overallPercent% · 显示 ${filteredTopics.size}",
-                    fontSize = 12.sp,
-                    color = palette.secondaryText
-                )
-                Spacer(Modifier.weight(1f))
+            item(key = "chips") {
                 Row(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .clickable { onlyUnmastered = !onlyUnmastered }
-                        .padding(horizontal = 4.dp, vertical = 2.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Icon(
-                        imageVector = if (onlyUnmastered) Icons.Filled.CheckBox else Icons.Filled.CheckBoxOutlineBlank,
-                        contentDescription = null,
-                        tint = if (onlyUnmastered) palette.accent else palette.secondaryText,
-                        modifier = Modifier.size(16.dp)
+                    FilterChipPill(
+                        title = "全部 ($totalCount)",
+                        selected = selectedSection == null,
+                        tint = palette.bookXiFocusAccent,
+                        onClick = { selectedSection = null }
                     )
-                    Spacer(Modifier.width(3.dp))
-                    Text(
-                        text = "未熟记",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (onlyUnmastered) palette.accent else palette.secondaryText
-                    )
-                }
-            }
-        }
-
-        if (filteredTopics.isEmpty()) {
-            item {
-                EditorialCard(modifier = Modifier.fillMaxWidth(), padding = 24.dp) {
-                    Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Search,
-                            contentDescription = null,
-                            tint = palette.secondaryText,
-                            modifier = Modifier.size(32.dp)
-                        )
-                        Spacer(Modifier.height(8.dp))
-                        Text(
-                            text = "没有找到匹配的习思想专题",
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = palette.primaryText
-                        )
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            text = "试试搜索「十五五」「新质生产力」「正确政绩观」「内涵式发展」",
-                            fontSize = 12.sp,
-                            color = palette.secondaryText
+                    XiFocusSection.entries.forEach { section ->
+                        val count = xiFocusStore.repository.topicsIn(section).size
+                        FilterChipPill(
+                            title = "${section.shortName} ($count)",
+                            selected = selectedSection == section,
+                            tint = section.badgeColor.adaptiveTint(palette.isDark),
+                            onClick = {
+                                selectedSection = if (selectedSection == section) null else section
+                            }
                         )
                     }
                 }
             }
-        } else {
-            items(filteredTopics, key = { it.id }) { topic ->
-                XiFocusTopicCardItem(
-                    topic = topic,
-                    progress = xiFocusStore.progress(topic.id, state),
-                    onClick = { onOpenTopic(topic.id) }
-                )
+
+            item(key = "stats_row") {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "熟记 $masteredCount/$totalCount · $overallPercent% · 显示 ${filteredTopics.size}",
+                        fontSize = 12.sp,
+                        color = palette.secondaryText
+                    )
+                    Spacer(Modifier.weight(1f))
+                    Row(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .clickable { onlyUnmastered = !onlyUnmastered }
+                            .padding(horizontal = 6.dp, vertical = 3.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = if (onlyUnmastered) Icons.Filled.CheckBox else Icons.Filled.CheckBoxOutlineBlank,
+                            contentDescription = null,
+                            tint = if (onlyUnmastered) palette.terracotta else palette.secondaryText,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(Modifier.width(3.dp))
+                        Text(
+                            text = "未熟记",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (onlyUnmastered) palette.terracotta else palette.secondaryText
+                        )
+                    }
+                }
+            }
+
+            if (filteredTopics.isEmpty()) {
+                item(key = "empty") {
+                    EditorialCard(modifier = Modifier.fillMaxWidth(), padding = 28.dp) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Search,
+                                contentDescription = null,
+                                tint = palette.secondaryText,
+                                modifier = Modifier.size(34.dp)
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                text = "没有找到匹配的习思想专题",
+                                fontSize = 14.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = palette.primaryText
+                            )
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                text = "试试搜索「十五五」「新质生产力」「正确政绩观」「内涵式发展」",
+                                fontSize = 12.sp,
+                                color = palette.secondaryText
+                            )
+                        }
+                    }
+                }
+            } else {
+                items(filteredTopics, key = { it.id }) { topic ->
+                    XiFocusTopicCardItem(
+                        topic = topic,
+                        progress = xiFocusStore.progress(topic.id, state),
+                        onClick = { onOpenTopic(topic.id) },
+                        modifier = Modifier.animateItem()
+                    )
+                }
             }
         }
     }
@@ -239,11 +267,13 @@ fun XiFocusListScreen(
 private fun XiFocusTopicCardItem(
     topic: XiFocusTopic,
     progress: com.md16.politics.model.SubQuestionProgress,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val palette = LocalAppPalette.current
+    val sectionTint = topic.sectionCategory.badgeColor.adaptiveTint(palette.isDark)
 
-    EditorialCard(cornerRadius = 15.dp, padding = 13.dp, onClick = onClick) {
+    EditorialCard(modifier = modifier, cornerRadius = 19.dp, padding = 14.dp, onClick = onClick) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.Top
@@ -252,7 +282,7 @@ private fun XiFocusTopicCardItem(
                 modifier = Modifier
                     .width(42.dp)
                     .height(44.dp)
-                    .clip(RoundedCornerShape(11.dp))
+                    .clip(RoundedCornerShape(12.dp))
                     .background(topic.sectionCategory.badgeColor),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center
@@ -280,9 +310,9 @@ private fun XiFocusTopicCardItem(
                 ) {
                     Text(
                         text = topic.sectionTitle,
-                        fontSize = 11.sp,
+                        fontSize = 11.5.sp,
                         fontWeight = FontWeight.Bold,
-                        color = topic.sectionCategory.badgeColor
+                        color = sectionTint
                     )
                     Spacer(Modifier.weight(1f))
                     if (progress.isBookmarked) {
@@ -296,7 +326,7 @@ private fun XiFocusTopicCardItem(
                     }
                     Box(
                         modifier = Modifier
-                            .size(7.dp)
+                            .size(6.5.dp)
                             .clip(CircleShape)
                             .background(progress.mastery.displayColor(palette.isDark))
                     )
@@ -313,17 +343,17 @@ private fun XiFocusTopicCardItem(
 
                 Text(
                     text = topic.title,
-                    fontSize = 14.5.sp,
+                    fontSize = 15.sp,
                     fontWeight = FontWeight.Bold,
                     color = palette.primaryText,
-                    lineHeight = 20.sp
+                    lineHeight = 21.sp
                 )
 
                 Spacer(Modifier.height(5.dp))
 
                 Text(
                     text = "${topic.points.size} 条重点 · ${topic.clozeCount} 个挖空词",
-                    fontSize = 11.sp,
+                    fontSize = 11.5.sp,
                     color = palette.secondaryText
                 )
             }
@@ -331,8 +361,10 @@ private fun XiFocusTopicCardItem(
             Icon(
                 imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                 contentDescription = null,
-                tint = palette.secondaryText.copy(alpha = 0.6f),
-                modifier = Modifier.padding(top = 12.dp).size(18.dp)
+                tint = palette.secondaryText.copy(alpha = 0.55f),
+                modifier = Modifier
+                    .padding(top = 12.dp)
+                    .size(18.dp)
             )
         }
     }

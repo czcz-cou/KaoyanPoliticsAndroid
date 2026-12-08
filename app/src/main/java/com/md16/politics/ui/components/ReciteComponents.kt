@@ -1,5 +1,20 @@
 package com.md16.politics.ui.components
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -27,10 +42,7 @@ import androidx.compose.material.icons.filled.AccountTree
 import androidx.compose.material.icons.filled.BorderColor
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Description
-import androidx.compose.material.icons.filled.GraphicEq
-import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.QuestionAnswer
@@ -53,6 +65,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.LinkAnnotation
@@ -69,8 +82,13 @@ import com.md16.politics.audio.AudioUiState
 import com.md16.politics.model.AnswerParagraph
 import com.md16.politics.model.ReciteMode
 import com.md16.politics.model.SubQuestion
+import com.md16.politics.ui.theme.AnimatedEqualizerBars
+import com.md16.politics.ui.theme.AnimatedLinearProgress
+import com.md16.politics.ui.theme.AnimatedSegmentedControl
+import com.md16.politics.ui.theme.AppMotion
 import com.md16.politics.ui.theme.EditorialCard
 import com.md16.politics.ui.theme.LocalAppPalette
+import com.md16.politics.ui.theme.SegmentItem
 
 @Composable
 fun ReciteModeToolbar(
@@ -82,10 +100,12 @@ fun ReciteModeToolbar(
     val palette = LocalAppPalette.current
     val haptics = LocalHapticFeedback.current
 
-    fun shortLabel(item: ReciteMode): String = when (item) {
-        ReciteMode.FULL -> "全文"
-        ReciteMode.CLOZE -> "挖空"
-        ReciteMode.OUTLINE -> "默背"
+    val segments = remember {
+        listOf(
+            SegmentItem(ReciteMode.FULL, "全文", icon = Icons.Filled.Description),
+            SegmentItem(ReciteMode.CLOZE, "挖空", icon = Icons.Filled.VisibilityOff),
+            SegmentItem(ReciteMode.OUTLINE, "默背", icon = Icons.AutoMirrored.Filled.FormatListBulleted)
+        )
     }
 
     Row(
@@ -93,82 +113,64 @@ fun ReciteModeToolbar(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        // Unified calm segmented control track
-        Row(
-            modifier = Modifier
-                .weight(1f)
-                .clip(RoundedCornerShape(11.dp))
-                .background(palette.elevatedSurface)
-                .padding(3.dp),
-            horizontalArrangement = Arrangement.spacedBy(3.dp)
-        ) {
-            ReciteMode.entries.forEach { item ->
-                val active = mode == item
-                val shape = RoundedCornerShape(8.5.dp)
-                val icon = when (item) {
-                    ReciteMode.FULL -> Icons.Filled.Description
-                    ReciteMode.CLOZE -> Icons.Filled.VisibilityOff
-                    ReciteMode.OUTLINE -> Icons.AutoMirrored.Filled.FormatListBulleted
-                }
-                Row(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(shape)
-                        .background(if (active) palette.surface else Color.Transparent)
-                        .clickable {
-                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onModeChange(item)
-                        }
-                        .padding(vertical = 7.dp),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = null,
-                        tint = if (active) palette.primaryText else palette.secondaryText,
-                        modifier = Modifier.size(13.dp)
-                    )
-                    Spacer(Modifier.width(3.dp))
-                    Text(
-                        text = shortLabel(item),
-                        fontSize = 12.sp,
-                        fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                        color = if (active) palette.primaryText else palette.secondaryText
-                    )
-                }
-            }
-        }
+        AnimatedSegmentedControl(
+            items = segments,
+            selected = mode,
+            onSelect = onModeChange,
+            modifier = Modifier.weight(1f),
+            trackColor = palette.surfaceContainer,
+            activeThumbColor = palette.surface,
+            activeContentColor = palette.primaryText,
+            inactiveContentColor = palette.secondaryText,
+            cornerRadius = 14.dp,
+            height = 40.dp
+        )
 
-        if (mode != ReciteMode.FULL) {
-            Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+        AnimatedVisibility(
+            visible = mode != ReciteMode.FULL,
+            enter = fadeIn(tween(180)) + expandHorizontally(animationSpec = AppMotion.expressiveSpring()),
+            exit = fadeOut(tween(140)) + shrinkHorizontally(animationSpec = tween(160))
+        ) {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(9.dp))
+                        .height(40.dp)
+                        .clip(RoundedCornerShape(12.dp))
                         .background(palette.accentSoft)
                         .clickable {
                             haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             onRevealAll()
                         }
-                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                        .padding(horizontal = 11.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text("全显", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = palette.accent)
+                    Text(
+                        text = "全显",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = palette.onAccentContainer
+                    )
                 }
 
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(9.dp))
+                        .height(40.dp)
+                        .clip(RoundedCornerShape(12.dp))
                         .background(palette.surface)
-                        .border(0.7.dp, palette.border.copy(alpha = 0.8f), RoundedCornerShape(9.dp))
+                        .border(0.6.dp, palette.border.copy(alpha = 0.7f), RoundedCornerShape(12.dp))
                         .clickable {
                             haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             onHideAll()
                         }
-                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                        .padding(horizontal = 11.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text("全遮", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = palette.secondaryText)
+                    Text(
+                        text = "全遮",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = palette.secondaryText
+                    )
                 }
             }
         }
@@ -186,7 +188,13 @@ fun MindMapCard(
     var maskDetails by remember(subQuestion.id) { mutableStateOf(false) }
     var revealedIds by remember(subQuestion.id) { mutableStateOf(setOf<String>()) }
 
-    EditorialCard(cornerRadius = 16.dp, padding = 14.dp) {
+    val chevronRotation by animateFloatAsState(
+        targetValue = if (isExpanded) 180f else 0f,
+        animationSpec = AppMotion.expressiveSpring(),
+        label = "mindMapChevron"
+    )
+
+    EditorialCard(cornerRadius = 20.dp, padding = 15.dp) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
@@ -194,13 +202,15 @@ fun MindMapCard(
             Row(
                 modifier = Modifier
                     .weight(1f)
-                    .clickable(onClick = onToggleExpand),
+                    .clip(RoundedCornerShape(10.dp))
+                    .clickable(onClick = onToggleExpand)
+                    .padding(vertical = 2.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Box(
                     modifier = Modifier
-                        .size(28.dp)
-                        .clip(RoundedCornerShape(8.dp))
+                        .size(32.dp)
+                        .clip(RoundedCornerShape(10.dp))
                         .background(palette.goldSoft),
                     contentAlignment = Alignment.Center
                 ) {
@@ -208,10 +218,10 @@ fun MindMapCard(
                         imageVector = Icons.Filled.AccountTree,
                         contentDescription = null,
                         tint = palette.gold,
-                        modifier = Modifier.size(16.dp)
+                        modifier = Modifier.size(17.dp)
                     )
                 }
-                Spacer(Modifier.width(8.dp))
+                Spacer(Modifier.width(10.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = "速记脑图 · ${subQuestion.shortCode}",
@@ -221,7 +231,7 @@ fun MindMapCard(
                     )
                     Text(
                         text = subQuestion.mindMapTitle,
-                        fontSize = 14.sp,
+                        fontSize = 14.5.sp,
                         fontWeight = FontWeight.Bold,
                         color = palette.primaryText,
                         maxLines = 2,
@@ -229,134 +239,169 @@ fun MindMapCard(
                     )
                 }
                 Icon(
-                    imageVector = if (isExpanded) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown,
-                    contentDescription = null,
+                    imageVector = Icons.Filled.KeyboardArrowDown,
+                    contentDescription = if (isExpanded) "收起脑图" else "展开脑图",
                     tint = palette.secondaryText,
-                    modifier = Modifier.size(20.dp)
+                    modifier = Modifier
+                        .size(22.dp)
+                        .graphicsLayer { rotationZ = chevronRotation }
                 )
             }
 
-            if (isExpanded) {
-                Spacer(Modifier.width(6.dp))
+            AnimatedVisibility(
+                visible = isExpanded,
+                enter = fadeIn(tween(180)) + expandHorizontally(),
+                exit = fadeOut(tween(120)) + shrinkHorizontally()
+            ) {
+                val maskBg by animateColorAsState(
+                    targetValue = if (maskDetails) palette.gold else palette.goldSoft,
+                    animationSpec = AppMotion.colorTween(),
+                    label = "mindMapMaskBg"
+                )
+                val maskFg by animateColorAsState(
+                    targetValue = if (maskDetails) {
+                        if (palette.isDark) Color(0xFF1A1200) else Color.White
+                    } else {
+                        palette.gold
+                    },
+                    animationSpec = AppMotion.colorTween(),
+                    label = "mindMapMaskFg"
+                )
                 Row(
                     modifier = Modifier
+                        .padding(start = 8.dp)
                         .clip(CircleShape)
-                        .background(if (maskDetails) palette.gold else palette.goldSoft)
+                        .background(maskBg)
                         .clickable {
                             haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             maskDetails = !maskDetails
                             revealedIds = emptySet()
                         }
-                        .padding(horizontal = 9.dp, vertical = 5.dp),
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(
                         imageVector = if (maskDetails) Icons.Filled.Visibility else Icons.Filled.VisibilityOff,
                         contentDescription = null,
-                        tint = if (maskDetails) Color.White else palette.gold,
+                        tint = maskFg,
                         modifier = Modifier.size(13.dp)
                     )
                     Spacer(Modifier.width(3.dp))
                     Text(
                         text = if (maskDetails) "显示" else "考脑图",
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (maskDetails) Color.White else palette.gold
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = maskFg
                     )
                 }
             }
         }
 
-        if (isExpanded && subQuestion.mindMap.isNotEmpty()) {
-            Spacer(Modifier.height(10.dp))
-            HorizontalDivider(color = palette.border, thickness = 0.8.dp)
-            Spacer(Modifier.height(6.dp))
+        AnimatedVisibility(
+            visible = isExpanded && subQuestion.mindMap.isNotEmpty(),
+            enter = expandVertically(animationSpec = AppMotion.gentleSpring()) + fadeIn(tween(220)),
+            exit = shrinkVertically(animationSpec = tween(200)) + fadeOut(tween(140))
+        ) {
+            Column {
+                Spacer(Modifier.height(11.dp))
+                HorizontalDivider(color = palette.border.copy(alpha = 0.6f), thickness = 0.6.dp)
+                Spacer(Modifier.height(7.dp))
 
-            subQuestion.mindMap.forEachIndexed { index, node ->
-                val isFirst = index == 0
-                val isLast = index == subQuestion.mindMap.lastIndex
-                val isHidden = maskDetails && node.stableId !in revealedIds
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(IntrinsicSize.Min)
-                        .clickable(enabled = maskDetails) {
-                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            revealedIds = if (node.stableId in revealedIds) {
-                                revealedIds - node.stableId
-                            } else {
-                                revealedIds + node.stableId
-                            }
-                        },
-                    verticalAlignment = Alignment.Top
-                ) {
-                    val lineColor = palette.gold.copy(alpha = 0.55f)
-                    Canvas(
-                        modifier = Modifier
-                            .width(16.dp)
-                            .fillMaxHeight()
-                    ) {
-                        val midX = 5.dp.toPx()
-                        val branchY = 16.dp.toPx()
-                        drawLine(
-                            color = lineColor,
-                            start = Offset(midX, if (isFirst) 8.dp.toPx() else 0f),
-                            end = Offset(midX, if (isLast) branchY else size.height),
-                            strokeWidth = 1.5.dp.toPx(),
-                            cap = StrokeCap.Round
-                        )
-                        drawLine(
-                            color = lineColor,
-                            start = Offset(midX, branchY),
-                            end = Offset(size.width, branchY),
-                            strokeWidth = 1.5.dp.toPx(),
-                            cap = StrokeCap.Round
-                        )
-                        drawCircle(
-                            color = lineColor,
-                            radius = 2.6.dp.toPx(),
-                            center = Offset(midX, branchY)
-                        )
-                    }
-
-                    Spacer(Modifier.width(8.dp))
+                subQuestion.mindMap.forEachIndexed { index, node ->
+                    val isFirst = index == 0
+                    val isLast = index == subQuestion.mindMap.lastIndex
+                    val isHidden = maskDetails && node.stableId !in revealedIds
 
                     Row(
                         modifier = Modifier
-                            .weight(1f)
-                            .padding(vertical = 6.dp),
+                            .fillMaxWidth()
+                            .height(IntrinsicSize.Min)
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable(enabled = maskDetails) {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                revealedIds = if (node.stableId in revealedIds) {
+                                    revealedIds - node.stableId
+                                } else {
+                                    revealedIds + node.stableId
+                                }
+                            },
                         verticalAlignment = Alignment.Top
                     ) {
-                        Text(
-                            text = node.label,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = palette.accent,
+                        val lineColor = palette.gold.copy(alpha = 0.55f)
+                        Canvas(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(5.dp))
-                                .background(palette.accentSoft)
-                                .padding(horizontal = 7.dp, vertical = 2.5.dp)
-                        )
-                        Spacer(Modifier.width(7.dp))
-                        if (isHidden) {
+                                .width(16.dp)
+                                .fillMaxHeight()
+                        ) {
+                            val midX = 5.dp.toPx()
+                            val branchY = 16.dp.toPx()
+                            drawLine(
+                                color = lineColor,
+                                start = Offset(midX, if (isFirst) 8.dp.toPx() else 0f),
+                                end = Offset(midX, if (isLast) branchY else size.height),
+                                strokeWidth = 1.6.dp.toPx(),
+                                cap = StrokeCap.Round
+                            )
+                            drawLine(
+                                color = lineColor,
+                                start = Offset(midX, branchY),
+                                end = Offset(size.width, branchY),
+                                strokeWidth = 1.6.dp.toPx(),
+                                cap = StrokeCap.Round
+                            )
+                            drawCircle(
+                                color = lineColor,
+                                radius = 2.8.dp.toPx(),
+                                center = Offset(midX, branchY)
+                            )
+                        }
+
+                        Spacer(Modifier.width(8.dp))
+
+                        Row(
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(vertical = 6.dp),
+                            verticalAlignment = Alignment.Top
+                        ) {
                             Text(
-                                text = "点击揭晓要点…",
-                                fontSize = 13.sp,
-                                color = palette.secondaryText,
+                                text = node.label,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = palette.onAccentContainer,
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(6.dp))
-                                    .background(palette.clozeHiddenBg)
-                                    .padding(horizontal = 8.dp, vertical = 2.dp)
+                                    .background(palette.accentSoft)
+                                    .padding(horizontal = 7.dp, vertical = 2.5.dp)
                             )
-                        } else {
-                            Text(
-                                text = node.detail,
-                                fontSize = 13.5.sp,
-                                color = palette.primaryText,
-                                lineHeight = 20.sp,
-                                modifier = Modifier.weight(1f)
-                            )
+                            Spacer(Modifier.width(8.dp))
+                            AnimatedContent(
+                                targetState = isHidden,
+                                transitionSpec = {
+                                    fadeIn(tween(180)).togetherWith(fadeOut(tween(120)))
+                                },
+                                modifier = Modifier.weight(1f),
+                                label = "mindMapNode_${node.stableId}"
+                            ) { hiddenNow ->
+                                if (hiddenNow) {
+                                    Text(
+                                        text = "轻点揭晓要点…",
+                                        fontSize = 13.sp,
+                                        color = palette.secondaryText,
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(7.dp))
+                                            .background(palette.clozeHiddenBg)
+                                            .padding(horizontal = 9.dp, vertical = 2.5.dp)
+                                    )
+                                } else {
+                                    Text(
+                                        text = node.detail,
+                                        fontSize = 13.5.sp,
+                                        color = palette.primaryText,
+                                        lineHeight = 20.5.sp
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -418,7 +463,8 @@ fun ClozeParagraphCard(
     revealSignal: Int,
     hideSignal: Int,
     onEditCloze: (() -> Unit)? = null,
-    onSpeakParagraph: (() -> Unit)? = null
+    onSpeakParagraph: (() -> Unit)? = null,
+    modifier: Modifier = Modifier
 ) {
     val palette = LocalAppPalette.current
     val haptics = LocalHapticFeedback.current
@@ -443,14 +489,26 @@ fun ClozeParagraphCard(
     }
 
     val bodyFontSize = (16.5f * fontSizeScale).sp
-    val bodyLineHeight = (27f * fontSizeScale).sp
+    val bodyLineHeight = (27.5f * fontSizeScale).sp
     val keyRed = palette.keyRed
 
+    val animatedBorderColor by animateColorAsState(
+        targetValue = if (isCurrentlySpoken) palette.accent else palette.border.copy(alpha = if (palette.isDark) 0.5f else 0.42f),
+        animationSpec = AppMotion.colorTween(220),
+        label = "paraBorderColor"
+    )
+    val animatedBorderWidth by animateDpAsState(
+        targetValue = if (isCurrentlySpoken) 1.6.dp else 0.5.dp,
+        animationSpec = AppMotion.snappySpring(),
+        label = "paraBorderWidth"
+    )
+
     EditorialCard(
-        cornerRadius = 15.dp,
-        padding = 15.dp,
-        borderColor = if (isCurrentlySpoken) palette.accent else null,
-        borderWidth = if (isCurrentlySpoken) 1.5.dp else 0.65.dp
+        modifier = modifier.animateContentSize(animationSpec = AppMotion.sizeSpring()),
+        cornerRadius = 18.dp,
+        padding = 16.dp,
+        borderColor = animatedBorderColor,
+        borderWidth = animatedBorderWidth
     ) {
         // Minimalist Header Row
         Row(
@@ -460,16 +518,16 @@ fun ClozeParagraphCard(
             if (isRedKeyPoint && !isCurrentlySpoken) {
                 Box(
                     modifier = Modifier
-                        .size(6.dp)
+                        .size(6.5.dp)
                         .clip(CircleShape)
                         .background(keyRed)
                 )
-                Spacer(Modifier.width(5.dp))
+                Spacer(Modifier.width(6.dp))
             }
 
             Text(
                 text = paragraph.pointLabel,
-                fontSize = 12.sp,
+                fontSize = 12.5.sp,
                 fontWeight = FontWeight.Bold,
                 color = when {
                     isCurrentlySpoken -> palette.accent
@@ -488,39 +546,57 @@ fun ClozeParagraphCard(
                     modifier = Modifier
                         .clip(CircleShape)
                         .background(palette.keyRedSoft)
-                        .padding(horizontal = 5.5.dp, vertical = 1.5.dp)
+                        .padding(horizontal = 6.dp, vertical = 1.5.dp)
                 )
             }
 
-            if (isCurrentlySpoken) {
-                Spacer(Modifier.width(6.dp))
-                Icon(
-                    imageVector = Icons.Filled.GraphicEq,
-                    contentDescription = null,
-                    tint = palette.accent,
-                    modifier = Modifier.size(14.dp)
-                )
-                Spacer(Modifier.width(2.dp))
-                Text(
-                    text = "朗读中",
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = palette.accent
-                )
+            AnimatedVisibility(
+                visible = isCurrentlySpoken,
+                enter = fadeIn(tween(180)) + expandHorizontally(),
+                exit = fadeOut(tween(140)) + shrinkHorizontally()
+            ) {
+                Row(
+                    modifier = Modifier.padding(start = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    AnimatedEqualizerBars(
+                        isPlaying = true,
+                        tint = palette.accent,
+                        barWidth = 2.5.dp,
+                        maxHeight = 12.dp
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        text = "朗读中",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = palette.accent
+                    )
+                }
             }
 
             Spacer(Modifier.weight(1f))
 
             if (mode == ReciteMode.CLOZE && matches.isNotEmpty()) {
                 val allRevealed = revealedIndices.size >= matches.size
+                val chipBg by animateColorAsState(
+                    targetValue = if (allRevealed) palette.accentSoft else palette.surfaceContainer,
+                    animationSpec = AppMotion.colorTween(),
+                    label = "clozeCountBg"
+                )
+                val chipFg by animateColorAsState(
+                    targetValue = if (allRevealed) palette.onAccentContainer else palette.secondaryText,
+                    animationSpec = AppMotion.colorTween(),
+                    label = "clozeCountFg"
+                )
                 Text(
                     text = if (allRevealed) "遮住" else "${revealedIndices.size}/${matches.size}",
                     fontSize = 11.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = if (allRevealed) palette.accent else palette.secondaryText,
+                    fontWeight = FontWeight.Bold,
+                    color = chipFg,
                     modifier = Modifier
                         .clip(CircleShape)
-                        .background(if (allRevealed) palette.accentSoft else palette.elevatedSurface.copy(alpha = 0.85f))
+                        .background(chipBg)
                         .clickable {
                             haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             revealedIndices = if (allRevealed) {
@@ -529,7 +605,7 @@ fun ClozeParagraphCard(
                                 matches.indices.toSet()
                             }
                         }
-                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                        .padding(horizontal = 9.dp, vertical = 4.5.dp)
                 )
             }
 
@@ -538,16 +614,16 @@ fun ClozeParagraphCard(
                 Row(
                     modifier = Modifier
                         .clip(CircleShape)
-                        .background(if (isCustomizedCloze) palette.goldSoft else palette.elevatedSurface.copy(alpha = 0.75f))
+                        .background(if (isCustomizedCloze) palette.goldSoft else palette.surfaceContainer)
                         .clickable(onClick = onEditCloze)
-                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                        .padding(horizontal = 9.dp, vertical = 4.5.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(
                         imageVector = Icons.Filled.BorderColor,
                         contentDescription = "自定义挖空",
                         tint = if (isCustomizedCloze) palette.gold else palette.secondaryText,
-                        modifier = Modifier.size(11.dp)
+                        modifier = Modifier.size(11.5.dp)
                     )
                     Spacer(Modifier.width(3.dp))
                     Text(
@@ -565,7 +641,7 @@ fun ClozeParagraphCard(
                     modifier = Modifier
                         .size(28.dp)
                         .clip(CircleShape)
-                        .background(if (isCurrentlySpoken) palette.accentSoft else palette.elevatedSurface.copy(alpha = 0.8f))
+                        .background(if (isCurrentlySpoken) palette.accentSoft else palette.surfaceContainer)
                         .clickable(onClick = onSpeakParagraph),
                     contentAlignment = Alignment.Center
                 ) {
@@ -579,106 +655,24 @@ fun ClozeParagraphCard(
             }
         }
 
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(11.dp))
 
-        when (mode) {
-            ReciteMode.FULL -> {
-                val fullAnnotated = remember(paragraph.stableId, highlightKeywordsInFullMode, palette, matches) {
-                    buildFullAnnotatedText(paragraph.text, if (highlightKeywordsInFullMode) matches else emptyList(), palette)
-                }
-                SelectionContainer {
-                    Text(
-                        text = fullAnnotated,
-                        fontSize = bodyFontSize,
-                        lineHeight = bodyLineHeight,
-                        color = palette.primaryText
-                    )
-                }
-            }
-
-            ReciteMode.CLOZE -> {
-                val clozeAnnotated = buildAnnotatedString {
-                    val text = paragraph.text
-                    var cursor = 0
-                    for (m in matches) {
-                        if (cursor < m.start) {
-                            withStyle(SpanStyle(color = palette.primaryText)) {
-                                append(text.substring(cursor, m.start))
-                            }
-                        }
-                        val isRevealed = m.matchIndex in revealedIndices
-                        val link = LinkAnnotation.Clickable(
-                            tag = "cloze_${m.matchIndex}",
-                            styles = TextLinkStyles(
-                                style = if (isRevealed) {
-                                    SpanStyle(
-                                        color = palette.accent,
-                                        fontWeight = FontWeight.SemiBold,
-                                        background = palette.clozeRevealedBg
-                                    )
-                                } else {
-                                    SpanStyle(
-                                        color = palette.secondaryText,
-                                        fontWeight = FontWeight.Medium,
-                                        background = palette.clozeHiddenBg
-                                    )
-                                }
-                            )
-                        ) {
-                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            revealedIndices = if (m.matchIndex in revealedIndices) {
-                                revealedIndices - m.matchIndex
-                            } else {
-                                revealedIndices + m.matchIndex
-                            }
-                        }
-                        withLink(link) {
-                            if (isRevealed) {
-                                append(" ${m.keyword} ")
-                            } else {
-                                val blankLen = m.keyword.length.coerceIn(3, 8)
-                                append("〔${"＿".repeat(blankLen)}〕")
-                            }
-                        }
-                        cursor = m.endExclusive
-                    }
-                    if (cursor < text.length) {
-                        withStyle(SpanStyle(color = palette.primaryText)) {
-                            append(text.substring(cursor))
-                        }
-                    }
-                }
-                Text(
-                    text = clozeAnnotated,
-                    fontSize = bodyFontSize,
-                    lineHeight = (29f * fontSizeScale).sp
-                )
-                if (matches.isEmpty() && onEditCloze != null) {
-                    Spacer(Modifier.height(8.dp))
-                    Row(
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .background(palette.accentSoft)
-                            .clickable(onClick = onEditCloze)
-                            .padding(horizontal = 10.dp, vertical = 5.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(Icons.Filled.BorderColor, contentDescription = null, tint = palette.accent, modifier = Modifier.size(12.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text(
-                            text = "本段未设挖空 · 点此自行划选",
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = palette.accent
-                        )
-                    }
-                }
-            }
-
-            ReciteMode.OUTLINE -> {
-                if (isOutlineExpanded) {
+        AnimatedContent(
+            targetState = mode,
+            transitionSpec = {
+                fadeIn(tween(190, easing = AppMotion.Standard))
+                    .togetherWith(fadeOut(tween(130, easing = AppMotion.Standard)))
+            },
+            label = "paraMode_${paragraph.stableId}"
+        ) { activeMode ->
+            when (activeMode) {
+                ReciteMode.FULL -> {
                     val fullAnnotated = remember(paragraph.stableId, highlightKeywordsInFullMode, palette, matches) {
-                        buildFullAnnotatedText(paragraph.text, if (highlightKeywordsInFullMode) matches else emptyList(), palette)
+                        buildFullAnnotatedText(
+                            paragraph.text,
+                            if (highlightKeywordsInFullMode) matches else emptyList(),
+                            palette
+                        )
                     }
                     SelectionContainer {
                         Text(
@@ -688,61 +682,186 @@ fun ClozeParagraphCard(
                             color = palette.primaryText
                         )
                     }
-                    Spacer(Modifier.height(8.dp))
-                    Row(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .clickable { isOutlineExpanded = false }
-                            .padding(vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.VisibilityOff,
-                            contentDescription = null,
-                            tint = palette.secondaryText,
-                            modifier = Modifier.size(14.dp)
-                        )
-                        Spacer(Modifier.width(4.dp))
-                        Text("收起正文继续默背", fontSize = 12.sp, color = palette.secondaryText)
-                    }
-                } else {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(palette.elevatedSurface.copy(alpha = 0.75f))
-                            .clickable {
-                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                isOutlineExpanded = true
+                }
+
+                ReciteMode.CLOZE -> {
+                    Column {
+                        val clozeAnnotated = buildAnnotatedString {
+                            val text = paragraph.text
+                            var cursor = 0
+                            for (m in matches) {
+                                if (cursor < m.start) {
+                                    withStyle(SpanStyle(color = palette.primaryText)) {
+                                        append(text.substring(cursor, m.start))
+                                    }
+                                }
+                                val isRevealed = m.matchIndex in revealedIndices
+                                val link = LinkAnnotation.Clickable(
+                                    tag = "cloze_${m.matchIndex}",
+                                    styles = TextLinkStyles(
+                                        style = if (isRevealed) {
+                                            SpanStyle(
+                                                color = palette.accent,
+                                                fontWeight = FontWeight.Bold,
+                                                background = palette.clozeRevealedBg
+                                            )
+                                        } else {
+                                            SpanStyle(
+                                                color = palette.secondaryText,
+                                                fontWeight = FontWeight.SemiBold,
+                                                background = palette.clozeHiddenBg
+                                            )
+                                        }
+                                    )
+                                ) {
+                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    revealedIndices = if (m.matchIndex in revealedIndices) {
+                                        revealedIndices - m.matchIndex
+                                    } else {
+                                        revealedIndices + m.matchIndex
+                                    }
+                                }
+                                withLink(link) {
+                                    if (isRevealed) {
+                                        append(" ${m.keyword} ")
+                                    } else {
+                                        val blankLen = m.keyword.length.coerceIn(3, 8)
+                                        append("〔${"＿".repeat(blankLen)}〕")
+                                    }
+                                }
+                                cursor = m.endExclusive
                             }
-                            .padding(12.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.QuestionAnswer,
-                            contentDescription = null,
-                            tint = palette.gold,
-                            modifier = Modifier.size(20.dp)
-                        )
-                        Spacer(Modifier.width(10.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "尝试先根据提纲口述本段要点",
-                                fontSize = 13.5.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = palette.primaryText
-                            )
-                            Text(
-                                text = "共 ${paragraph.text.length} 字 · 含 ${matches.size} 处挖空词，轻点核对原文",
-                                fontSize = 11.5.sp,
-                                color = palette.secondaryText
-                            )
+                            if (cursor < text.length) {
+                                withStyle(SpanStyle(color = palette.primaryText)) {
+                                    append(text.substring(cursor))
+                                }
+                            }
                         }
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                            contentDescription = null,
-                            tint = palette.secondaryText
+                        Text(
+                            text = clozeAnnotated,
+                            fontSize = bodyFontSize,
+                            lineHeight = (30f * fontSizeScale).sp
                         )
+                        if (matches.isEmpty() && onEditCloze != null) {
+                            Spacer(Modifier.height(8.dp))
+                            Row(
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(palette.accentSoft)
+                                    .clickable(onClick = onEditCloze)
+                                    .padding(horizontal = 11.dp, vertical = 5.5.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    Icons.Filled.BorderColor,
+                                    contentDescription = null,
+                                    tint = palette.onAccentContainer,
+                                    modifier = Modifier.size(12.dp)
+                                )
+                                Spacer(Modifier.width(4.dp))
+                                Text(
+                                    text = "本段未设挖空 · 点此自行划选",
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = palette.onAccentContainer
+                                )
+                            }
+                        }
+                    }
+                }
+
+                ReciteMode.OUTLINE -> {
+                    AnimatedContent(
+                        targetState = isOutlineExpanded,
+                        transitionSpec = {
+                            fadeIn(tween(180)).togetherWith(fadeOut(tween(120)))
+                        },
+                        label = "outlineExpand_${paragraph.stableId}"
+                    ) { expandedNow ->
+                        if (expandedNow) {
+                            Column {
+                                val fullAnnotated = remember(paragraph.stableId, highlightKeywordsInFullMode, palette, matches) {
+                                    buildFullAnnotatedText(
+                                        paragraph.text,
+                                        if (highlightKeywordsInFullMode) matches else emptyList(),
+                                        palette
+                                    )
+                                }
+                                SelectionContainer {
+                                    Text(
+                                        text = fullAnnotated,
+                                        fontSize = bodyFontSize,
+                                        lineHeight = bodyLineHeight,
+                                        color = palette.primaryText
+                                    )
+                                }
+                                Spacer(Modifier.height(9.dp))
+                                Row(
+                                    modifier = Modifier
+                                        .clip(CircleShape)
+                                        .background(palette.surfaceContainer)
+                                        .clickable { isOutlineExpanded = false }
+                                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.VisibilityOff,
+                                        contentDescription = null,
+                                        tint = palette.secondaryText,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("收起正文继续默背", fontSize = 12.sp, fontWeight = FontWeight.Medium, color = palette.secondaryText)
+                                }
+                            }
+                        } else {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(palette.surfaceContainer)
+                                    .clickable {
+                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        isOutlineExpanded = true
+                                    }
+                                    .padding(13.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(34.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(palette.goldSoft),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.QuestionAnswer,
+                                        contentDescription = null,
+                                        tint = palette.gold,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                                Spacer(Modifier.width(10.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "先凭提纲口述本段要点",
+                                        fontSize = 13.5.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = palette.primaryText
+                                    )
+                                    Text(
+                                        text = "共 ${paragraph.text.length} 字 · 含 ${matches.size} 处挖空词 · 轻点核对",
+                                        fontSize = 11.5.sp,
+                                        color = palette.secondaryText
+                                    )
+                                }
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                    contentDescription = null,
+                                    tint = palette.secondaryText
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -766,7 +885,7 @@ private fun buildFullAnnotatedText(
             SpanStyle(
                 color = palette.accent,
                 fontWeight = FontWeight.SemiBold,
-                background = palette.goldSoft.copy(alpha = 0.65f)
+                background = palette.goldSoft.copy(alpha = if (palette.isDark) 0.72f else 0.68f)
             )
         ) {
             append(m.keyword)
@@ -780,6 +899,10 @@ private fun buildFullAnnotatedText(
     }
 }
 
+/**
+ * Material 3 Expressive Floating Media Pill with live equalizer wave,
+ * morphing play/pause button, and integrated bottom progress track.
+ */
 @Composable
 fun MiniPlayerBar(
     audioState: AudioUiState,
@@ -790,125 +913,134 @@ fun MiniPlayerBar(
     modifier: Modifier = Modifier
 ) {
     val palette = LocalAppPalette.current
+    val haptics = LocalHapticFeedback.current
     if (!audioState.hasActiveSession) return
+
+    val playCorner by animateDpAsState(
+        targetValue = if (audioState.isPlaying) 11.dp else 18.dp,
+        animationSpec = AppMotion.expressiveSpring(),
+        label = "miniPlayCorner"
+    )
 
     Surface(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 12.dp, vertical = 6.dp),
-        shape = RoundedCornerShape(16.dp),
-        color = palette.surface.copy(alpha = 0.98f),
-        border = androidx.compose.foundation.BorderStroke(1.dp, palette.border),
-        shadowElevation = 6.dp
+        shape = RoundedCornerShape(20.dp),
+        color = palette.surface,
+        shadowElevation = if (palette.isDark) 2.dp else 8.dp,
+        border = BorderStroke(0.6.dp, palette.border.copy(alpha = 0.65f))
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 9.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
             Row(
                 modifier = Modifier
-                    .weight(1f)
-                    .clickable(onClick = onOpenPlayer),
+                    .fillMaxWidth()
+                    .clickable(onClick = onOpenPlayer)
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Box(
                     modifier = Modifier
-                        .size(36.dp)
-                        .clip(CircleShape)
+                        .size(38.dp)
+                        .clip(RoundedCornerShape(12.dp))
                         .background(palette.accentSoft),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(
-                        imageVector = if (audioState.isPlaying) Icons.Filled.GraphicEq else Icons.Filled.Headphones,
-                        contentDescription = null,
+                    AnimatedEqualizerBars(
+                        isPlaying = audioState.isPlaying,
                         tint = palette.accent,
-                        modifier = Modifier.size(18.dp)
+                        barWidth = 3.dp,
+                        maxHeight = 15.dp
                     )
                 }
+
                 Spacer(Modifier.width(10.dp))
+
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = audioState.activeMiniTitle,
-                        fontSize = 12.5.sp,
+                        fontSize = 13.5.sp,
                         fontWeight = FontWeight.Bold,
                         color = palette.primaryText,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = audioState.activeMiniSubtitle,
-                        fontSize = 11.sp,
+                        text = audioState.activeMiniSubtitle.ifEmpty {
+                            audioState.activeVoice?.displayName ?: "离线女声"
+                        },
+                        fontSize = 11.5.sp,
                         color = palette.secondaryText,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-            }
 
-            Spacer(Modifier.width(4.dp))
+                Spacer(Modifier.width(6.dp))
 
-            Box(
-                modifier = Modifier
-                    .size(42.dp)
-                    .clip(CircleShape)
-                    .clickable(onClick = onTogglePlayPause),
-                contentAlignment = Alignment.Center
-            ) {
                 Box(
                     modifier = Modifier
-                        .size(34.dp)
-                        .clip(CircleShape)
-                        .background(palette.accent),
+                        .size(36.dp)
+                        .clip(RoundedCornerShape(playCorner))
+                        .background(palette.accent)
+                        .clickable {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onTogglePlayPause()
+                        },
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = if (audioState.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                        contentDescription = "播放/暂停",
-                        tint = Color.White,
-                        modifier = Modifier.size(18.dp)
+                        contentDescription = if (audioState.isPlaying) "暂停" else "播放",
+                        tint = palette.onAccent,
+                        modifier = Modifier.size(20.dp)
                     )
                 }
-            }
 
-            Box(
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(CircleShape)
-                    .clickable(onClick = onNext),
-                contentAlignment = Alignment.Center
-            ) {
+                Spacer(Modifier.width(4.dp))
+
                 Box(
                     modifier = Modifier
-                        .size(30.dp)
+                        .size(32.dp)
                         .clip(CircleShape)
-                        .background(palette.elevatedSurface),
+                        .clickable {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onNext()
+                        },
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = Icons.Filled.SkipNext,
                         contentDescription = "下一问",
                         tint = palette.primaryText,
+                        modifier = Modifier.size(21.dp)
+                    )
+                }
+
+                Box(
+                    modifier = Modifier
+                        .size(30.dp)
+                        .clip(CircleShape)
+                        .clickable(onClick = onStop),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Close,
+                        contentDescription = "关闭",
+                        tint = palette.secondaryText,
                         modifier = Modifier.size(16.dp)
                     )
                 }
             }
 
-            Box(
-                modifier = Modifier
-                    .size(38.dp)
-                    .clip(CircleShape)
-                    .clickable(onClick = onStop),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.Close,
-                    contentDescription = "关闭",
-                    tint = palette.secondaryText,
-                    modifier = Modifier.size(16.dp)
-                )
-            }
+            AnimatedLinearProgress(
+                progress = audioState.progressFraction,
+                height = 2.8.dp,
+                trackColor = palette.surfaceContainer,
+                fillColor = palette.accent,
+                modifier = Modifier.padding(horizontal = 14.dp)
+            )
+            Spacer(Modifier.height(3.dp))
         }
     }
 }

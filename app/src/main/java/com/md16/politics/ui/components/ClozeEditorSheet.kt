@@ -9,6 +9,10 @@ import android.text.style.ForegroundColorSpan
 import android.text.style.StyleSpan
 import android.util.TypedValue
 import android.widget.TextView
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -61,6 +65,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.md16.politics.data.StudyStore
+import com.md16.politics.ui.theme.AppMotion
 import com.md16.politics.ui.theme.EditorialCard
 import com.md16.politics.ui.theme.LocalAppPalette
 
@@ -140,7 +145,8 @@ fun ClozeEditorSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = palette.background
+        containerColor = palette.surfaceLow,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
     ) {
         Column(
             modifier = Modifier
@@ -160,11 +166,12 @@ fun ClozeEditorSheet(
                 )
                 Text(
                     text = "保存",
-                    fontSize = 14.sp,
+                    fontSize = 13.5.sp,
                     fontWeight = FontWeight.Bold,
-                    color = palette.accent,
+                    color = palette.onAccent,
                     modifier = Modifier
                         .clip(CircleShape)
+                        .background(palette.accent)
                         .clickable {
                             if (didResetToDefault) {
                                 onResetDefault()
@@ -173,7 +180,7 @@ fun ClozeEditorSheet(
                             }
                             onDismiss()
                         }
-                        .padding(horizontal = 10.dp, vertical = 6.dp)
+                        .padding(horizontal = 16.dp, vertical = 7.dp)
                 )
             }
 
@@ -281,17 +288,29 @@ fun ClozeEditorSheet(
             }
 
             // Selection Action Button
+            val actionBg by animateColorAsState(
+                targetValue = when {
+                    trimmedSelected.isEmpty() -> palette.surfaceContainer
+                    isSelectedAlreadyClozed -> palette.danger
+                    else -> palette.accent
+                },
+                animationSpec = AppMotion.colorTween(),
+                label = "clozeActionBg"
+            )
+            val actionFg by animateColorAsState(
+                targetValue = when {
+                    trimmedSelected.isEmpty() -> palette.secondaryText
+                    isSelectedAlreadyClozed -> Color.White
+                    else -> palette.onAccent
+                },
+                animationSpec = AppMotion.colorTween(),
+                label = "clozeActionFg"
+            )
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(
-                        when {
-                            trimmedSelected.isEmpty() -> palette.elevatedSurface
-                            isSelectedAlreadyClozed -> palette.danger
-                            else -> palette.accent
-                        }
-                    )
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(actionBg)
                     .clickable(enabled = trimmedSelected.isNotEmpty()) {
                         if (isSelectedAlreadyClozed) {
                             keywords = keywords.filterNot { it == trimmedSelected }
@@ -302,7 +321,7 @@ fun ClozeEditorSheet(
                             addKeyword(trimmedSelected)
                         }
                     }
-                    .padding(vertical = 11.dp, horizontal = 12.dp),
+                    .padding(vertical = 12.dp, horizontal = 14.dp),
                 horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -313,7 +332,7 @@ fun ClozeEditorSheet(
                         else -> Icons.Filled.AddCircle
                     },
                     contentDescription = null,
-                    tint = if (trimmedSelected.isEmpty()) palette.secondaryText else Color.White,
+                    tint = actionFg,
                     modifier = Modifier.size(17.dp)
                 )
                 Spacer(Modifier.width(6.dp))
@@ -325,18 +344,25 @@ fun ClozeEditorSheet(
                     },
                     fontSize = 13.5.sp,
                     fontWeight = FontWeight.Bold,
-                    color = if (trimmedSelected.isEmpty()) palette.secondaryText else Color.White,
+                    color = actionFg,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
             }
 
-            if (feedbackMessage != null) {
-                Text(
-                    text = feedbackMessage!!,
-                    fontSize = 12.sp,
-                    color = if (isErrorFeedback) palette.danger else palette.success
-                )
+            AnimatedVisibility(
+                visible = feedbackMessage != null,
+                enter = fadeIn(),
+                exit = fadeOut()
+            ) {
+                feedbackMessage?.let { msg ->
+                    Text(
+                        text = msg,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = if (isErrorFeedback) palette.danger else palette.success
+                    )
+                }
             }
 
             // Manual Add Row

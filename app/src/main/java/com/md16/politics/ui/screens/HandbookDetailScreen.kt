@@ -17,8 +17,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -37,8 +35,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -51,6 +48,7 @@ import com.md16.politics.ui.components.ClozeEditorSheet
 import com.md16.politics.ui.components.ClozeEditorTarget
 import com.md16.politics.ui.components.ClozeParagraphCard
 import com.md16.politics.ui.components.ReciteModeToolbar
+import com.md16.politics.ui.theme.AnimatedBookmarkButton
 import com.md16.politics.ui.theme.EditorialCard
 import com.md16.politics.ui.theme.FloatingToast
 import com.md16.politics.ui.theme.LocalAppPalette
@@ -69,9 +67,9 @@ fun HandbookDetailScreen(
     onBack: () -> Unit
 ) {
     val palette = LocalAppPalette.current
-    val haptics = LocalHapticFeedback.current
     val toast = rememberToastController()
     val listState = rememberLazyListState()
+    val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
 
     val studyState by studyStore.state.collectAsState()
     val handbookState by handbookStore.state.collectAsState()
@@ -92,16 +90,17 @@ fun HandbookDetailScreen(
     }
 
     Scaffold(
+        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         containerColor = palette.background,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
             TopAppBar(
-                windowInsets = WindowInsets(0, 0, 0, 0),
+                scrollBehavior = scrollBehavior,
                 title = {
                     Text(
                         text = currentTopic.shortCode,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 17.sp,
+                        fontSize = 18.sp,
                         color = palette.primaryText
                     )
                 },
@@ -115,19 +114,18 @@ fun HandbookDetailScreen(
                     }
                 },
                 actions = {
-                    IconButton(onClick = {
-                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        val saved = handbookStore.toggleBookmark(currentTopic.id)
-                        toast.show(if (saved) "已加入收藏夹" else "已取消收藏")
-                    }) {
-                        Icon(
-                            imageVector = if (currentProgress.isBookmarked) Icons.Filled.Star else Icons.Filled.StarBorder,
-                            contentDescription = "收藏",
-                            tint = if (currentProgress.isBookmarked) palette.gold else palette.secondaryText
-                        )
-                    }
+                    AnimatedBookmarkButton(
+                        isBookmarked = currentProgress.isBookmarked,
+                        onToggle = {
+                            val saved = handbookStore.toggleBookmark(currentTopic.id)
+                            toast.show(if (saved) "已加入收藏夹" else "已取消收藏")
+                        }
+                    )
                 },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = palette.surface)
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = palette.background,
+                    scrolledContainerColor = palette.surfaceContainer
+                )
             )
         },
         bottomBar = {
@@ -148,14 +146,13 @@ fun HandbookDetailScreen(
             LazyColumn(
                 state = listState,
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                // Header card
-                item {
-                    EditorialCard(cornerRadius = 16.dp, padding = 15.dp) {
+                item(key = "hero_${currentTopic.id}") {
+                    EditorialCard(cornerRadius = 22.dp, padding = 16.dp) {
                         Row(
-                            horizontalArrangement = Arrangement.spacedBy(7.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
@@ -165,8 +162,8 @@ fun HandbookDetailScreen(
                                 color = palette.infoBlue,
                                 modifier = Modifier
                                     .clip(CircleShape)
-                                    .background(palette.infoBlue.copy(alpha = 0.13f))
-                                    .padding(horizontal = 8.dp, vertical = 3.dp)
+                                    .background(palette.infoBlue.copy(alpha = if (palette.isDark) 0.22f else 0.13f))
+                                    .padding(horizontal = 9.dp, vertical = 3.dp)
                             )
                             if (currentTopic.isKeyTopic) {
                                 Text(
@@ -177,23 +174,22 @@ fun HandbookDetailScreen(
                                     modifier = Modifier
                                         .clip(CircleShape)
                                         .background(palette.keyRedSoft)
-                                        .padding(horizontal = 7.dp, vertical = 3.dp)
+                                        .padding(horizontal = 8.dp, vertical = 3.dp)
                                 )
                             }
                         }
-                        Spacer(Modifier.height(8.dp))
+                        Spacer(Modifier.height(9.dp))
                         Text(
                             text = "考点 ${currentTopic.number}  ${currentTopic.title}",
-                            fontSize = 16.sp,
+                            fontSize = 16.5.sp,
                             fontWeight = FontWeight.Bold,
                             color = palette.primaryText,
-                            lineHeight = 22.sp
+                            lineHeight = 23.sp
                         )
                     }
                 }
 
-                // Mode toolbar
-                item {
+                item(key = "mode_toolbar") {
                     ReciteModeToolbar(
                         mode = reciteMode,
                         onModeChange = { reciteMode = it },
@@ -202,10 +198,11 @@ fun HandbookDetailScreen(
                     )
                 }
 
-                // Section header
-                item {
+                item(key = "section_header") {
                     Row(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 3.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
@@ -223,7 +220,6 @@ fun HandbookDetailScreen(
                     }
                 }
 
-                // Points (silent recitation, no audio buttons)
                 itemsIndexed(currentTopic.points, key = { idx, pt -> "${currentTopic.id}_${idx}_${pt.stableId}" }) { idx, pt ->
                     val clozeKey = HandbookStore.clozeKey(currentTopic.id, idx)
                     val effectiveKws = handbookStore.effectiveClozeKeywords(
@@ -253,12 +249,12 @@ fun HandbookDetailScreen(
                                 defaultKeywords = pt.clozeKeywords
                             )
                         },
-                        onSpeakParagraph = null
+                        onSpeakParagraph = null,
+                        modifier = Modifier.animateItem()
                     )
                 }
 
-                // Personal note card
-                item {
+                item(key = "personal_note") {
                     PersonalNoteCard(
                         note = currentProgress.personalNote,
                         placeholder = "记录自己的口诀、易混点或选择题关键字…",
@@ -269,8 +265,7 @@ fun HandbookDetailScreen(
                     )
                 }
 
-                // Prev / Next navigation bar
-                item {
+                item(key = "prev_next") {
                     val prev = handbookStore.repository.previousTopic(currentTopic.id)
                     val next = handbookStore.repository.nextTopic(currentTopic.id)
                     PrevNextTopicBar(
@@ -281,6 +276,10 @@ fun HandbookDetailScreen(
                         nextTitle = next?.shortCode,
                         onNextClick = next?.let { { currentTopic = it } }
                     )
+                }
+
+                item(key = "bottom_spacer") {
+                    Spacer(Modifier.height(6.dp))
                 }
             }
 

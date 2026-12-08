@@ -123,8 +123,5 @@ jobs:
             gh release create v2.8.0 KaoyanPolitics-v2.8.0-release.apk \
               --repo "${{ github.repository }}" \
               --title "考研政治背诵 Android v2.8.0 · Material 3 原生视觉与动效全面重构" \
-              --notes "专为 Android Material 3 打造的全面 UI、色彩与动画升级（全部四书内容与功能 100% 完整保留）：
-- Material 3 五级色调表面层级（Surface Container Ladder），告别扁平灰框与硬边线；新增 Android 12+ Material You「莫奈取色」壁纸随动主题，深度优化纸质护眼、纯净浅色与深色夜间高对比度配色。
-- 全链路 Material Motion 动效重构：Shared Axis X 层级页面转场、Android 14+ 预测性返回（Predictive Back）、GPU 合成零跳动底栏、弹性滑块分段器（AnimatedSegmentedControl）、弹簧按压缩放卡片、脑图与默背弹性展开、进度条/进度环平滑动画、列表筛选重排动画（animateItem）、以及播控页圆角变形播放键与实时跳动声波条。
-- 书架升级考研倒计时＋四书总熟记环与「继续上次背诵」直达入口；四书目录与详情页全面升级为滚动变色 Material 3 TopAppBar 与药丸搜索栏，全面遵循 Android Edge-to-Edge 全面屏适配。"
+              --notes "专为 Android Material 3 打造的全面 UI、色彩与动画升级（全部四书内容与功能 100% 完整保留）：升级 Material 3 五级色调表面层级与 Android 12+ 莫奈随系统取色；全面重构 Shared Axis X 转场、Android 14+ 预测性返回、GPU 合成零跳动底栏、弹性滑块分段器、弹簧按压卡片、脑图与默背弹性展开、进度条/进度环平滑动画、列表筛选重排动画、以及播控页圆角变形播放键与实时跳动声波条；书架新增总熟记环与继续背诵入口，四书目录与详情页升级滚动变色 TopAppBar、药丸搜索栏与 Edge-to-Edge 全面屏适配。"
           fi

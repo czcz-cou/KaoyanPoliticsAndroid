@@ -315,8 +315,8 @@ private fun Xiao4QuestionCardItem(
             ) {
                 Column(
                     modifier = Modifier
-                        .width(42.dp)
-                        .height(44.dp)
+                        .width(44.dp)
+                        .height(46.dp)
                         .clip(RoundedCornerShape(12.dp))
                         .background(question.setCategory.badgeColor),
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -325,12 +325,15 @@ private fun Xiao4QuestionCardItem(
                     Text(
                         text = question.setCategory.badgeText,
                         fontSize = 10.sp,
+                        lineHeight = 13.sp,
                         fontWeight = FontWeight.Bold,
                         color = Color.White.copy(alpha = 0.92f)
                     )
+                    Spacer(Modifier.height(1.dp))
                     Text(
                         text = "${question.questionNumber}",
                         fontSize = 16.sp,
+                        lineHeight = 19.sp,
                         fontWeight = FontWeight.ExtraBold,
                         color = Color.White
                     )

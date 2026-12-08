@@ -75,11 +75,11 @@ jobs:
           set -e
           APK_SRC=$(find app/build/outputs/apk/release -name "*.apk" | head -n 1)
           test -f "$APK_SRC"
-          cp "$APK_SRC" KaoyanPolitics-v2.8.0-release.apk
-          ls -lh KaoyanPolitics-v2.8.0-release.apk
+          cp "$APK_SRC" KaoyanPolitics-v2.8.1-release.apk
+          ls -lh KaoyanPolitics-v2.8.1-release.apk
           python3 - <<'EOF'
           import zipfile, json
-          with zipfile.ZipFile("KaoyanPolitics-v2.8.0-release.apk") as z:
+          with zipfile.ZipFile("KaoyanPolitics-v2.8.1-release.apk") as z:
               names = z.namelist()
               q = json.loads(z.read("assets/QuestionsData.json"))
               h = json.loads(z.read("assets/HandbookData.json"))
@@ -109,19 +109,19 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: KaoyanPolitics-release-apk
-          path: KaoyanPolitics-v2.8.0-release.apk
+          path: KaoyanPolitics-v2.8.1-release.apk
           retention-days: 90
 
-      - name: Publish APK to GitHub Release v2.8.0
+      - name: Publish APK to GitHub Release v2.8.1
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -e
-          if gh release view v2.8.0 --repo "${{ github.repository }}" >/dev/null 2>&1; then
-            gh release upload v2.8.0 KaoyanPolitics-v2.8.0-release.apk --clobber --repo "${{ github.repository }}"
+          if gh release view v2.8.1 --repo "${{ github.repository }}" >/dev/null 2>&1; then
+            gh release upload v2.8.1 KaoyanPolitics-v2.8.1-release.apk --clobber --repo "${{ github.repository }}"
           else
-            gh release create v2.8.0 KaoyanPolitics-v2.8.0-release.apk \
+            gh release create v2.8.1 KaoyanPolitics-v2.8.1-release.apk \
               --repo "${{ github.repository }}" \
-              --title "考研政治背诵 Android v2.8.0 · Material 3 原生视觉与动效全面重构" \
-              --notes "专为 Android Material 3 打造的全面 UI、色彩与动画升级（全部四书内容与功能 100% 完整保留）：升级 Material 3 五级色调表面层级与 Android 12+ 莫奈随系统取色；全面重构 Shared Axis X 转场、Android 14+ 预测性返回、GPU 合成零跳动底栏、弹性滑块分段器、弹簧按压卡片、脑图与默背弹性展开、进度条/进度环平滑动画、列表筛选重排动画、以及播控页圆角变形播放键与实时跳动声波条；书架新增总熟记环与继续背诵入口，四书目录与详情页升级滚动变色 TopAppBar、药丸搜索栏与 Edge-to-Edge 全面屏适配。"
+              --title "考研政治背诵 Android v2.8.1" \
+              --notes "修复全端题号角标（肖四「卷一/35」、背诵手册「马原/01」、习思想「十五/01」）与进度环数字因默认 bodyLarge 行高溢出导致下沉裁切的问题，并优化全应用中文紧凑行高与字体垂直居中表现。"
           fi

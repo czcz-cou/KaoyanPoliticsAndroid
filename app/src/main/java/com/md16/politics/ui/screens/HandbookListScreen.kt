@@ -305,8 +305,8 @@ private fun HandbookTopicCardItem(
         ) {
             Column(
                 modifier = Modifier
-                    .width(42.dp)
-                    .height(44.dp)
+                    .width(44.dp)
+                    .height(46.dp)
                     .clip(RoundedCornerShape(12.dp))
                     .background(topic.subjectCategory.badgeColor),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -315,12 +315,15 @@ private fun HandbookTopicCardItem(
                 Text(
                     text = topic.subject,
                     fontSize = 10.sp,
+                    lineHeight = 13.sp,
                     fontWeight = FontWeight.Bold,
                     color = Color.White.copy(alpha = 0.92f)
                 )
+                Spacer(Modifier.height(1.dp))
                 Text(
                     text = String.format("%02d", topic.number),
                     fontSize = 16.sp,
+                    lineHeight = 19.sp,
                     fontWeight = FontWeight.ExtraBold,
                     color = Color.White
                 )

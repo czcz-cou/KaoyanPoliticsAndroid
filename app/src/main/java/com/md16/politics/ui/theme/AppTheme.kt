@@ -80,10 +80,12 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.md16.politics.model.AppThemePreference
@@ -296,53 +298,66 @@ fun supportsDynamicColor(): Boolean = Build.VERSION.SDK_INT >= Build.VERSION_COD
 
 val LocalAppPalette = staticCompositionLocalOf { AppPalette.forPreference(AppThemePreference.PAPER) }
 
+private val NoFontPadding = PlatformTextStyle(includeFontPadding = false)
+
 private val AppTypography = Typography(
     headlineLarge = TextStyle(
         fontSize = 28.sp,
         lineHeight = 36.sp,
         fontWeight = FontWeight.ExtraBold,
-        letterSpacing = (-0.4).sp
+        letterSpacing = (-0.4).sp,
+        platformStyle = NoFontPadding
     ),
     headlineMedium = TextStyle(
         fontSize = 24.sp,
         lineHeight = 32.sp,
         fontWeight = FontWeight.ExtraBold,
-        letterSpacing = (-0.25).sp
+        letterSpacing = (-0.25).sp,
+        platformStyle = NoFontPadding
     ),
     titleLarge = TextStyle(
         fontSize = 19.sp,
         lineHeight = 26.sp,
-        fontWeight = FontWeight.Bold
+        fontWeight = FontWeight.Bold,
+        platformStyle = NoFontPadding
     ),
     titleMedium = TextStyle(
         fontSize = 16.sp,
         lineHeight = 23.sp,
-        fontWeight = FontWeight.Bold
+        fontWeight = FontWeight.Bold,
+        platformStyle = NoFontPadding
     ),
     titleSmall = TextStyle(
         fontSize = 14.sp,
         lineHeight = 20.sp,
-        fontWeight = FontWeight.SemiBold
+        fontWeight = FontWeight.SemiBold,
+        platformStyle = NoFontPadding
     ),
+    // Keep bodyLarge lineHeight Unspecified so smaller Text(fontSize = 10..13.sp)
+    // components inherit natural proportional line metrics instead of 26.sp overflow.
     bodyLarge = TextStyle(
         fontSize = 16.sp,
-        lineHeight = 26.sp,
-        fontWeight = FontWeight.Normal
+        lineHeight = TextUnit.Unspecified,
+        fontWeight = FontWeight.Normal,
+        platformStyle = NoFontPadding
     ),
     bodyMedium = TextStyle(
         fontSize = 14.sp,
         lineHeight = 21.sp,
-        fontWeight = FontWeight.Normal
+        fontWeight = FontWeight.Normal,
+        platformStyle = NoFontPadding
     ),
     labelLarge = TextStyle(
         fontSize = 13.sp,
         lineHeight = 18.sp,
-        fontWeight = FontWeight.SemiBold
+        fontWeight = FontWeight.SemiBold,
+        platformStyle = NoFontPadding
     ),
     labelMedium = TextStyle(
         fontSize = 11.5.sp,
         lineHeight = 16.sp,
-        fontWeight = FontWeight.SemiBold
+        fontWeight = FontWeight.SemiBold,
+        platformStyle = NoFontPadding
     )
 )
 

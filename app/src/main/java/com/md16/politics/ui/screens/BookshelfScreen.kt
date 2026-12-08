@@ -197,12 +197,14 @@ fun BookshelfScreen(
                             Text(
                                 text = formatPercent(combinedRatio),
                                 fontSize = 15.sp,
+                                lineHeight = 18.sp,
                                 fontWeight = FontWeight.ExtraBold,
                                 color = palette.primaryText
                             )
                             Text(
                                 text = "总熟记",
                                 fontSize = 9.5.sp,
+                                lineHeight = 12.sp,
                                 color = palette.secondaryText
                             )
                         }

@@ -402,10 +402,11 @@ fun StatsSettingsScreen(
                         Text(
                             text = formatPercent(ratio),
                             fontSize = 16.5.sp,
+                            lineHeight = 20.sp,
                             fontWeight = FontWeight.ExtraBold,
                             color = Color.White
                         )
-                        Text("掌握度", fontSize = 10.sp, color = Color.White.copy(alpha = 0.88f))
+                        Text("掌握度", fontSize = 10.sp, lineHeight = 13.sp, color = Color.White.copy(alpha = 0.88f))
                     }
                 }
             }

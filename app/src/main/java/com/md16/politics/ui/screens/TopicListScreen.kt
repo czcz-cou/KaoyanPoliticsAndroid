@@ -306,7 +306,7 @@ private fun TopicCardItem(
         ) {
             Box(
                 modifier = Modifier
-                    .size(40.dp)
+                    .size(42.dp)
                     .clip(RoundedCornerShape(12.dp))
                     .background(topic.subjectCategory.badgeColor),
                 contentAlignment = Alignment.Center
@@ -315,6 +315,7 @@ private fun TopicCardItem(
                     text = String.format("%02d", topic.id),
                     color = Color.White,
                     fontSize = 17.sp,
+                    lineHeight = 20.sp,
                     fontWeight = FontWeight.ExtraBold
                 )
             }

@@ -92,7 +92,7 @@ fun XiFocusListScreen(
     val totalCount = xiFocusStore.repository.topics.size
     val totalPoints = xiFocusStore.repository.totalPointsCount
     val overallPercent = (xiFocusStore.overallProgressRatio(state) * 100f).roundToInt()
-    val xiAccent = Color(0xFFB8422A)
+    val xiAccent = palette.terracotta
 
     LazyColumn(
         modifier = Modifier
@@ -171,7 +171,7 @@ fun XiFocusListScreen(
                         color = xiAccent,
                         modifier = Modifier
                             .clip(CircleShape)
-                            .background(xiAccent.copy(alpha = 0.12f))
+                            .background(palette.terracottaSoft)
                             .padding(horizontal = 11.dp, vertical = 5.dp)
                     )
                 }
@@ -344,14 +344,14 @@ private fun XiFocusTopicCardItem(
                         modifier = Modifier
                             .size(7.dp)
                             .clip(CircleShape)
-                            .background(progress.mastery.tintColor)
+                            .background(progress.mastery.displayColor(palette.isDark))
                     )
                     Spacer(Modifier.width(4.dp))
                     Text(
                         text = progress.mastery.title,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = progress.mastery.tintColor
+                        color = progress.mastery.displayColor(palette.isDark)
                     )
                 }
 

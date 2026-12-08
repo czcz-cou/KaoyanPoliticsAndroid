@@ -11,25 +11,26 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
-import kotlinx.serialization.json.Json
 import java.io.File
 
 /**
  * Strictly isolated mastery, bookmark & custom-cloze store for 《习思想重点整理》.
  */
 class XiFocusStore(
-    context: Context,
+    private val stateFile: File,
     val repository: XiFocusRepository
 ) {
-    private val json = Json {
-        ignoreUnknownKeys = true
-        prettyPrint = true
-        encodeDefaults = true
-    }
-    private val stateFile = File(context.filesDir, "xifocus_study_state_v1.json")
+    constructor(context: Context, repository: XiFocusRepository) : this(
+        stateFile = File(context.filesDir, "xifocus_study_state_v1.json"),
+        repository = repository
+    )
 
-    private val _state = MutableStateFlow(loadState())
+    private val _state = MutableStateFlow(
+        PersistenceIO.loadWithBackup(stateFile, PersistedXiFocusState.serializer()) { PersistedXiFocusState() }
+    )
     val state: StateFlow<PersistedXiFocusState> = _state.asStateFlow()
+
+    val currentState: PersistedXiFocusState get() = _state.value
 
     fun progress(topicId: String, snapshot: PersistedXiFocusState = _state.value): SubQuestionProgress =
         snapshot.progressById[topicId] ?: SubQuestionProgress(subQuestionId = topicId)
@@ -76,7 +77,7 @@ class XiFocusStore(
     fun markVisited(topicId: String) {
         if (_state.value.lastStudiedTopicId == topicId) return
         _state.update { it.copy(lastStudiedTopicId = topicId) }
-        persist()
+        persist(debounceMs = 250L)
     }
 
     fun hasCustomCloze(key: String, snapshot: PersistedXiFocusState = _state.value): Boolean =
@@ -116,6 +117,15 @@ class XiFocusStore(
         persist()
     }
 
+    fun applyRestoredState(restored: PersistedXiFocusState) {
+        _state.value = restored
+        persist()
+    }
+
+    fun flushPendingSave() {
+        PersistenceIO.flush(stateFile)
+    }
+
     companion object {
         fun clozeKey(topicId: String, pointIndex: Int): String = "${topicId}::p$pointIndex"
     }
@@ -127,46 +137,26 @@ class XiFocusStore(
         repository.topics.count { progress(it.id, snapshot).mastery == level }
 
     fun overallProgressRatio(snapshot: PersistedXiFocusState = _state.value): Float {
-        val total = maxOf(1, repository.topics.size)
-        val mastered = countByMastery(MasteryLevel.MASTERED, snapshot)
-        val familiar = countByMastery(MasteryLevel.FAMILIAR, snapshot)
-        val learning = countByMastery(MasteryLevel.LEARNING, snapshot)
-        val weighted = mastered + familiar * 0.6 + learning * 0.25
-        return (weighted / total).toFloat().coerceIn(0f, 1f)
+        val topics = repository.topics
+        if (topics.isEmpty()) return 0f
+        val weighted = topics.sumOf { progress(it.id, snapshot).mastery.progressWeight }
+        return (weighted / topics.size).toFloat().coerceIn(0f, 1f)
     }
 
     fun sectionProgress(section: XiFocusSection, snapshot: PersistedXiFocusState = _state.value): SubjectProgressInfo {
         val list = repository.topicsIn(section)
         val mastered = list.count { progress(it.id, snapshot).mastery == MasteryLevel.MASTERED }
-        val weighted = list.sumOf { t ->
-            when (progress(t.id, snapshot).mastery) {
-                MasteryLevel.UNSTARTED -> 0.0
-                MasteryLevel.LEARNING -> 0.3
-                MasteryLevel.FAMILIAR -> 0.65
-                MasteryLevel.MASTERED -> 1.0
-            }
-        }
-        val ratio = if (list.isEmpty()) 0f else (weighted / list.size).toFloat()
+        val weighted = list.sumOf { t -> progress(t.id, snapshot).mastery.progressWeight }
+        val ratio = if (list.isEmpty()) 0f else (weighted / list.size).toFloat().coerceIn(0f, 1f)
         return SubjectProgressInfo(mastered = mastered, total = list.size, ratio = ratio)
     }
 
-    private fun loadState(): PersistedXiFocusState {
-        if (!stateFile.exists()) return PersistedXiFocusState()
-        return try {
-            json.decodeFromString(PersistedXiFocusState.serializer(), stateFile.readText(Charsets.UTF_8))
-        } catch (_: Exception) {
-            PersistedXiFocusState()
-        }
-    }
-
-    private fun persist() {
-        try {
-            val encoded = json.encodeToString(PersistedXiFocusState.serializer(), _state.value)
-            val tmp = File(stateFile.parentFile, "${stateFile.name}.tmp")
-            tmp.writeText(encoded, Charsets.UTF_8)
-            tmp.renameTo(stateFile)
-        } catch (_: Exception) {
-            // Best-effort persistence
-        }
+    private fun persist(debounceMs: Long = 0L) {
+        PersistenceIO.scheduleWrite(
+            file = stateFile,
+            serializer = PersistedXiFocusState.serializer(),
+            valueProvider = { _state.value },
+            debounceMs = debounceMs
+        )
     }
 }

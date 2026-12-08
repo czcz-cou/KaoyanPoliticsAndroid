@@ -15,8 +15,8 @@ android {
         applicationId = "com.md16.politics"
         minSdk = 26
         targetSdk = 35
-        versionCode = 11
-        versionName = "2.5.2"
+        versionCode = 12
+        versionName = "2.6.0"
 
         vectorDrawables {
             useSupportLibrary = true
@@ -72,6 +72,10 @@ android {
         noCompress += listOf("m4a", "json")
     }
 
+    testOptions {
+        unitTests.isReturnDefaultValues = true
+    }
+
     packaging {
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
@@ -102,5 +106,6 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
 
+    testImplementation("junit:junit:4.13.2")
     debugImplementation("androidx.compose.ui:ui-tooling")
 }

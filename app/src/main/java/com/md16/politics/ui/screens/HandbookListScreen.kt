@@ -196,7 +196,7 @@ fun HandbookListScreen(
         }
 
         item {
-            val keyRed = Color(0xFFC62828)
+            val keyRed = palette.keyRed
             Row(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -301,7 +301,7 @@ private fun HandbookTopicCardItem(
     onClick: () -> Unit
 ) {
     val palette = LocalAppPalette.current
-    val keyRed = Color(0xFFC62828)
+    val keyRed = palette.keyRed
 
     EditorialCard(cornerRadius = 15.dp, padding = 13.dp, onClick = onClick) {
         Row(
@@ -346,7 +346,7 @@ private fun HandbookTopicCardItem(
                     )
                     if (topic.isKeyTopic) {
                         Spacer(Modifier.width(6.dp))
-                        CapsuleBadge(text = "核心必背", backgroundColor = keyRed)
+                        CapsuleBadge(text = "核心必背", backgroundColor = Color(0xFFC62828))
                     }
                     Spacer(Modifier.weight(1f))
                     if (progress.isBookmarked) {
@@ -362,14 +362,14 @@ private fun HandbookTopicCardItem(
                         modifier = Modifier
                             .size(7.dp)
                             .clip(CircleShape)
-                            .background(progress.mastery.tintColor)
+                            .background(progress.mastery.displayColor(palette.isDark))
                     )
                     Spacer(Modifier.width(4.dp))
                     Text(
                         text = progress.mastery.title,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = progress.mastery.tintColor
+                        color = progress.mastery.displayColor(palette.isDark)
                     )
                 }
 
@@ -379,7 +379,7 @@ private fun HandbookTopicCardItem(
                     text = topic.title,
                     fontSize = 14.5.sp,
                     fontWeight = FontWeight.Bold,
-                    color = if (topic.isKeyTopic) Color(0xFFB8262E) else palette.primaryText,
+                    color = if (topic.isKeyTopic) keyRed else palette.primaryText,
                     lineHeight = 20.sp
                 )
 

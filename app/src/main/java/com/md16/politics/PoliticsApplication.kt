@@ -4,6 +4,7 @@ import android.app.Application
 import com.md16.politics.audio.AudioPlaybackManager
 import com.md16.politics.data.HandbookRepository
 import com.md16.politics.data.HandbookStore
+import com.md16.politics.data.PersistenceIO
 import com.md16.politics.data.QuestionRepository
 import com.md16.politics.data.StudyStore
 import com.md16.politics.data.XiFocusRepository
@@ -42,5 +43,9 @@ class PoliticsApplication : Application() {
         handbookStore = HandbookStore(this, handbookRepository)
         xiFocusStore = XiFocusStore(this, xiFocusRepository)
         audioManager = AudioPlaybackManager(this, questionRepository, studyStore)
+    }
+
+    fun flushAllStores() {
+        PersistenceIO.flushAll()
     }
 }

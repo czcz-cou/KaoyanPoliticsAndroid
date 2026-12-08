@@ -72,6 +72,15 @@ data class ClozeEditorTarget(
     val defaultKeywords: List<String>
 )
 
+private data class ClozeRenderSignature(
+    val text: String,
+    val keywords: List<String>,
+    val primaryArgb: Int,
+    val accentArgb: Int,
+    val highlightBgArgb: Int,
+    val fontSizeSp: Float
+)
+
 private class SelectableClozeTextView(context: Context) : TextView(context) {
     var onSelectionChangedListener: ((Int, Int) -> Unit)? = null
 
@@ -246,24 +255,26 @@ fun ClozeEditorSheet(
                             }
                         },
                         update = { tv ->
+                            val sig = ClozeRenderSignature(
+                                text = target.text,
+                                keywords = keywords,
+                                primaryArgb = primaryArgb,
+                                accentArgb = accentArgb,
+                                highlightBgArgb = highlightBgArgb,
+                                fontSizeSp = fontSizeSp
+                            )
+                            if (tv.tag == sig) return@AndroidView
+                            tv.tag = sig
                             tv.setTextColor(primaryArgb)
                             tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, fontSizeSp)
                             val spannable = SpannableString(target.text)
-                            for (kw in keywords) {
-                                if (kw.isNotEmpty()) {
-                                    val idx = target.text.indexOf(kw)
-                                    if (idx >= 0) {
-                                        val end = idx + kw.length
-                                        spannable.setSpan(ForegroundColorSpan(accentArgb), idx, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-                                        spannable.setSpan(BackgroundColorSpan(highlightBgArgb), idx, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-                                        spannable.setSpan(StyleSpan(Typeface.BOLD), idx, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-                                    }
-                                }
+                            val matches = ClozeMatcher.findMatches(target.text, keywords)
+                            for (m in matches) {
+                                spannable.setSpan(ForegroundColorSpan(accentArgb), m.start, m.endExclusive, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                                spannable.setSpan(BackgroundColorSpan(highlightBgArgb), m.start, m.endExclusive, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                                spannable.setSpan(StyleSpan(Typeface.BOLD), m.start, m.endExclusive, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                             }
-                            if (tv.text.toString() != target.text || tv.tag != keywords) {
-                                tv.tag = keywords
-                                tv.setText(spannable, TextView.BufferType.SPANNABLE)
-                            }
+                            tv.setText(spannable, TextView.BufferType.SPANNABLE)
                         }
                     )
                 }
@@ -277,7 +288,7 @@ fun ClozeEditorSheet(
                     .background(
                         when {
                             trimmedSelected.isEmpty() -> palette.elevatedSurface
-                            isSelectedAlreadyClozed -> Color(0xFFD94141)
+                            isSelectedAlreadyClozed -> palette.danger
                             else -> palette.accent
                         }
                     )
@@ -324,7 +335,7 @@ fun ClozeEditorSheet(
                 Text(
                     text = feedbackMessage!!,
                     fontSize = 12.sp,
-                    color = if (isErrorFeedback) Color(0xFFD94141) else Color(0xFF2E8B57)
+                    color = if (isErrorFeedback) palette.danger else palette.success
                 )
             }
 
@@ -381,7 +392,7 @@ fun ClozeEditorSheet(
                             text = "清空本段",
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = Color(0xFFD94141),
+                            color = palette.danger,
                             modifier = Modifier
                                 .clickable {
                                     keywords = emptyList()

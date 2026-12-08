@@ -99,7 +99,7 @@ fun AudioPlayerScreen(
     var showPlaylistSheet by remember { mutableStateOf(false) }
     var showSleepDialog by remember { mutableStateOf(false) }
 
-    val activeSub = audioState.currentSubQuestion ?: store.repository.allSubQuestions.first()
+    val activeSub = audioState.currentSubQuestion ?: store.repository.allSubQuestions.firstOrNull() ?: return
     val activeTopic = store.repository.topic(activeSub.topicId)
     val speedPresets = listOf(0.8f, 0.9f, 1.0f, 1.15f, 1.3f)
 
@@ -206,9 +206,9 @@ fun AudioPlayerScreen(
         if (playbackError != null) {
             EditorialCard(cornerRadius = 14.dp, padding = 12.dp) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Filled.Warning, contentDescription = null, tint = Color(0xFFD94141), modifier = Modifier.size(16.dp))
+                    Icon(Icons.Filled.Warning, contentDescription = null, tint = palette.danger, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("在线语音请求失败", fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFFD94141))
+                    Text("在线语音请求失败", fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = palette.danger)
                 }
                 Spacer(Modifier.height(4.dp))
                 Text(playbackError, fontSize = 12.sp, color = palette.secondaryText, lineHeight = 17.sp)
@@ -348,37 +348,55 @@ fun AudioPlayerScreen(
 
             Spacer(Modifier.height(10.dp))
 
-            if (audioState.segments.isEmpty()) {
-                Text(
-                    text = activeSub.question,
-                    fontSize = 14.sp,
-                    color = palette.secondaryText,
-                    lineHeight = 21.sp,
-                    modifier = Modifier.padding(vertical = 8.dp)
-                )
-            } else {
-                LazyColumn(
-                    state = captionListState,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(185.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    itemsIndexed(audioState.segments, key = { idx, seg -> "${idx}_${seg.startSec}" }) { idx, seg ->
-                        val isCurrent = idx == audioState.currentSegmentIndex && (audioState.isPlaying || audioState.isPaused)
+            // Fixed 185.dp container across both idle and active states so tapping Play never jumps the transport controls
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(185.dp)
+            ) {
+                if (audioState.segments.isEmpty()) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .verticalScroll(rememberScrollState())
+                            .padding(vertical = 4.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
                         Text(
-                            text = seg.displayText,
-                            fontSize = 13.5.sp,
-                            fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal,
-                            color = if (isCurrent) palette.accent else palette.secondaryText,
-                            lineHeight = 20.sp,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(if (isCurrent) palette.accentSoft else Color.Transparent)
-                                .clickable { audioManager.jumpToSegment(idx) }
-                                .padding(horizontal = 10.dp, vertical = 7.dp)
+                            text = activeSub.question,
+                            fontSize = 14.sp,
+                            color = palette.primaryText,
+                            lineHeight = 21.sp
                         )
+                        Text(
+                            text = "点击下方播放键开始磨耳朵，实时字幕将逐句高亮同步滚动。",
+                            fontSize = 12.sp,
+                            color = palette.secondaryText,
+                            lineHeight = 18.sp
+                        )
+                    }
+                } else {
+                    LazyColumn(
+                        state = captionListState,
+                        modifier = Modifier.fillMaxSize(),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        itemsIndexed(audioState.segments, key = { idx, seg -> "${idx}_${seg.startSec}" }) { idx, seg ->
+                            val isCurrent = idx == audioState.currentSegmentIndex && (audioState.isPlaying || audioState.isPaused)
+                            Text(
+                                text = seg.displayText,
+                                fontSize = 13.5.sp,
+                                fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal,
+                                color = if (isCurrent) palette.accent else palette.secondaryText,
+                                lineHeight = 20.sp,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(if (isCurrent) palette.accentSoft else Color.Transparent)
+                                    .clickable { audioManager.jumpToSegment(idx) }
+                                    .padding(horizontal = 10.dp, vertical = 7.dp)
+                            )
+                        }
                     }
                 }
             }
@@ -697,7 +715,7 @@ fun AudioPlayerScreen(
                                     modifier = Modifier
                                         .size(8.dp)
                                         .clip(CircleShape)
-                                        .background(prog.mastery.tintColor)
+                                        .background(prog.mastery.displayColor(palette.isDark))
                                 )
                             }
                         }

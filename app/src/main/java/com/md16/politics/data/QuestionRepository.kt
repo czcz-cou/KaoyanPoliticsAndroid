@@ -7,8 +7,10 @@ import com.md16.politics.model.QuestionsPayload
 import com.md16.politics.model.SubQuestion
 import kotlinx.serialization.json.Json
 
-class QuestionRepository(context: Context) {
-    private val json = Json { ignoreUnknownKeys = true }
+class QuestionRepository(rawJson: String) {
+    constructor(context: Context) : this(
+        context.assets.open("QuestionsData.json").bufferedReader(Charsets.UTF_8).use { it.readText() }
+    )
 
     val meta: DatasetMeta
     val topics: List<QuestionTopic>
@@ -18,8 +20,8 @@ class QuestionRepository(context: Context) {
     private val subQuestionMap: Map<String, SubQuestion>
 
     init {
-        val raw = context.assets.open("QuestionsData.json").bufferedReader(Charsets.UTF_8).use { it.readText() }
-        val payload = json.decodeFromString(QuestionsPayload.serializer(), raw)
+        val json = Json { ignoreUnknownKeys = true }
+        val payload = json.decodeFromString(QuestionsPayload.serializer(), rawJson)
         meta = payload.meta
         topics = payload.topics
         allSubQuestions = topics.flatMap { it.subQuestions }
@@ -29,6 +31,16 @@ class QuestionRepository(context: Context) {
 
     fun topic(id: Int): QuestionTopic? = topicMap[id]
     fun subQuestion(id: String): SubQuestion? = subQuestionMap[id]
+
+    fun previousTopic(beforeId: Int): QuestionTopic? {
+        val idx = topics.indexOfFirst { it.id == beforeId }
+        return if (idx > 0) topics[idx - 1] else null
+    }
+
+    fun nextTopic(afterId: Int): QuestionTopic? {
+        val idx = topics.indexOfFirst { it.id == afterId }
+        return if (idx in 0 until topics.lastIndex) topics[idx + 1] else null
+    }
 
     fun previousSubQuestion(beforeId: String): SubQuestion? {
         val idx = allSubQuestions.indexOfFirst { it.id == beforeId }

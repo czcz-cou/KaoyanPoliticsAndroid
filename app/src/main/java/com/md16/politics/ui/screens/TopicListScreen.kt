@@ -348,7 +348,7 @@ private fun TopicCardItem(
                         modifier = Modifier
                             .size(7.dp)
                             .clip(CircleShape)
-                            .background(prog.mastery.tintColor)
+                            .background(prog.mastery.displayColor(palette.isDark))
                     )
                     Spacer(Modifier.width(7.dp))
                     Text(
@@ -380,7 +380,7 @@ private fun TopicCardItem(
                         text = prog.mastery.title,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = prog.mastery.tintColor
+                        color = prog.mastery.displayColor(palette.isDark)
                     )
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,

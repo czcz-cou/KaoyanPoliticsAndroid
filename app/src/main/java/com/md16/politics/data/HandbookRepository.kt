@@ -7,8 +7,10 @@ import com.md16.politics.model.HandbookSubject
 import com.md16.politics.model.HandbookTopic
 import kotlinx.serialization.json.Json
 
-class HandbookRepository(context: Context) {
-    private val json = Json { ignoreUnknownKeys = true }
+class HandbookRepository(rawJson: String) {
+    constructor(context: Context) : this(
+        context.assets.open("HandbookData.json").bufferedReader(Charsets.UTF_8).use { it.readText() }
+    )
 
     val meta: HandbookMeta
     val topics: List<HandbookTopic>
@@ -16,8 +18,8 @@ class HandbookRepository(context: Context) {
     private val topicMap: Map<String, HandbookTopic>
 
     init {
-        val raw = context.assets.open("HandbookData.json").bufferedReader(Charsets.UTF_8).use { it.readText() }
-        val payload = json.decodeFromString(HandbookPayload.serializer(), raw)
+        val json = Json { ignoreUnknownKeys = true }
+        val payload = json.decodeFromString(HandbookPayload.serializer(), rawJson)
         meta = payload.meta
         topics = payload.topics
         topicMap = topics.associateBy { it.id }

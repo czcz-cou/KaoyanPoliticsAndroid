@@ -677,18 +677,25 @@ private fun MD16FavoriteCard(
             ) {
                 Box(
                     modifier = Modifier
-                        .size(30.dp)
+                        .size(36.dp)
                         .clip(CircleShape)
-                        .background(palette.goldSoft)
                         .clickable(onClick = onUnbookmark),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(
-                        imageVector = Icons.Filled.Star,
-                        contentDescription = "取消收藏",
-                        tint = palette.gold,
-                        modifier = Modifier.size(16.dp)
-                    )
+                    Box(
+                        modifier = Modifier
+                            .size(30.dp)
+                            .clip(CircleShape)
+                            .background(palette.goldSoft),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Star,
+                            contentDescription = "取消收藏",
+                            tint = palette.gold,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
                 }
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
@@ -773,18 +780,25 @@ private fun Xiao4FavoriteCard(
             ) {
                 Box(
                     modifier = Modifier
-                        .size(30.dp)
+                        .size(36.dp)
                         .clip(CircleShape)
-                        .background(palette.goldSoft)
                         .clickable(onClick = onUnbookmark),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(
-                        imageVector = Icons.Filled.Star,
-                        contentDescription = "取消收藏",
-                        tint = palette.gold,
-                        modifier = Modifier.size(16.dp)
-                    )
+                    Box(
+                        modifier = Modifier
+                            .size(30.dp)
+                            .clip(CircleShape)
+                            .background(palette.goldSoft),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Star,
+                            contentDescription = "取消收藏",
+                            tint = palette.gold,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
                 }
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
@@ -805,7 +819,7 @@ private fun HandbookFavoriteCard(
     onUnbookmark: () -> Unit
 ) {
     val palette = LocalAppPalette.current
-    val keyRed = Color(0xFFC62828)
+    val keyRed = palette.keyRed
 
     EditorialCard(cornerRadius = 15.dp, padding = 13.dp, onClick = onOpen) {
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
@@ -822,7 +836,7 @@ private fun HandbookFavoriteCard(
                         color = palette.primaryText
                     )
                     if (topic.isKeyTopic) {
-                        CapsuleBadge(text = "核心必背", backgroundColor = keyRed)
+                        CapsuleBadge(text = "核心必背", backgroundColor = Color(0xFFC62828))
                     }
                     MasteryPill(progress.mastery)
                 }
@@ -831,7 +845,7 @@ private fun HandbookFavoriteCard(
                     text = topic.title,
                     fontSize = 14.5.sp,
                     fontWeight = FontWeight.Bold,
-                    color = if (topic.isKeyTopic) Color(0xFFB8262E) else palette.primaryText
+                    color = if (topic.isKeyTopic) keyRed else palette.primaryText
                 )
 
                 Text(
@@ -868,18 +882,25 @@ private fun HandbookFavoriteCard(
             ) {
                 Box(
                     modifier = Modifier
-                        .size(30.dp)
+                        .size(36.dp)
                         .clip(CircleShape)
-                        .background(palette.goldSoft)
                         .clickable(onClick = onUnbookmark),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(
-                        imageVector = Icons.Filled.Star,
-                        contentDescription = "取消收藏",
-                        tint = palette.gold,
-                        modifier = Modifier.size(16.dp)
-                    )
+                    Box(
+                        modifier = Modifier
+                            .size(30.dp)
+                            .clip(CircleShape)
+                            .background(palette.goldSoft),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Star,
+                            contentDescription = "取消收藏",
+                            tint = palette.gold,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
                 }
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
@@ -959,18 +980,25 @@ private fun XiFocusFavoriteCard(
             ) {
                 Box(
                     modifier = Modifier
-                        .size(30.dp)
+                        .size(36.dp)
                         .clip(CircleShape)
-                        .background(palette.goldSoft)
                         .clickable(onClick = onUnbookmark),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(
-                        imageVector = Icons.Filled.Star,
-                        contentDescription = "取消收藏",
-                        tint = palette.gold,
-                        modifier = Modifier.size(16.dp)
-                    )
+                    Box(
+                        modifier = Modifier
+                            .size(30.dp)
+                            .clip(CircleShape)
+                            .background(palette.goldSoft),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Star,
+                            contentDescription = "取消收藏",
+                            tint = palette.gold,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
                 }
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,

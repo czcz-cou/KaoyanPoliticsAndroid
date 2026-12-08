@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -17,16 +18,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.EditNote
+import androidx.compose.material.icons.automirrored.filled.FormatListBulleted
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.FormatListBulleted
 import androidx.compose.material.icons.filled.HelpOutline
 import androidx.compose.material.icons.filled.Lightbulb
 import androidx.compose.material.icons.filled.Star
@@ -45,7 +44,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -54,7 +52,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.md16.politics.data.StudyStore
@@ -72,8 +69,9 @@ import com.md16.politics.ui.theme.FloatingToast
 import com.md16.politics.ui.theme.LocalAppPalette
 import com.md16.politics.ui.theme.MasterySelectorDock
 import com.md16.politics.ui.theme.NoteEditorDialog
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
+import com.md16.politics.ui.theme.PersonalNoteCard
+import com.md16.politics.ui.theme.PrevNextTopicBar
+import com.md16.politics.ui.theme.rememberToastController
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -86,7 +84,8 @@ fun Xiao4DetailScreen(
 ) {
     val palette = LocalAppPalette.current
     val haptics = LocalHapticFeedback.current
-    val scope = rememberCoroutineScope()
+    val toast = rememberToastController()
+    val listState = rememberLazyListState()
 
     val studyState by studyStore.state.collectAsState()
     val xiao4State by xiao4Store.state.collectAsState()
@@ -100,29 +99,27 @@ fun Xiao4DetailScreen(
     var showNoteDialog by remember { mutableStateOf(false) }
     var noteDraft by remember { mutableStateOf("") }
     var clozeEditorTarget by remember { mutableStateOf<ClozeEditorTarget?>(null) }
-    var toastMessage by remember { mutableStateOf<String?>(null) }
 
     val currentSub = currentQuestion.subQuestions.firstOrNull { it.index == selectedSubIndex }
-        ?: currentQuestion.subQuestions.first()
+        ?: currentQuestion.subQuestions.firstOrNull()
+        ?: return
     val currentProgress = xiao4Store.progress(currentSub.id, xiao4State)
-    val emerald = Color(0xFF1B6B50)
-
-    fun showToast(msg: String) {
-        toastMessage = msg
-        scope.launch {
-            delay(1800)
-            if (toastMessage == msg) toastMessage = null
-        }
-    }
+    val emerald = palette.emerald
 
     LaunchedEffect(currentSub.id) {
         xiao4Store.markVisited(currentSub.id)
     }
 
+    LaunchedEffect(currentQuestion.id, selectedSubIndex) {
+        listState.scrollToItem(0)
+    }
+
     Scaffold(
         containerColor = palette.background,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
             TopAppBar(
+                windowInsets = WindowInsets(0, 0, 0, 0),
                 title = {
                     Text(
                         text = "${currentQuestion.shortCode}(${currentSub.index})",
@@ -144,7 +141,7 @@ fun Xiao4DetailScreen(
                     IconButton(onClick = {
                         haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         val saved = xiao4Store.toggleBookmark(currentSub.id)
-                        showToast(if (saved) "已加入收藏夹" else "已取消收藏")
+                        toast.show(if (saved) "已加入收藏夹" else "已取消收藏")
                     }) {
                         Icon(
                             imageVector = if (currentProgress.isBookmarked) Icons.Filled.Star else Icons.Filled.StarBorder,
@@ -161,7 +158,7 @@ fun Xiao4DetailScreen(
                 currentMastery = currentProgress.mastery,
                 onSelect = { level ->
                     val next = xiao4Store.toggleMastery(currentSub.id, level)
-                    showToast(if (next == MasteryLevel.UNSTARTED) "已取消掌握标记" else "已标记为「${next.title}」")
+                    toast.show(if (next == MasteryLevel.UNSTARTED) "已取消掌握标记" else "已标记为「${next.title}」")
                 }
             )
         }
@@ -172,6 +169,7 @@ fun Xiao4DetailScreen(
                 .padding(innerPadding)
         ) {
             LazyColumn(
+                state = listState,
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -239,7 +237,9 @@ fun Xiao4DetailScreen(
                                     modifier = Modifier
                                         .size(7.dp)
                                         .clip(CircleShape)
-                                        .background(if (active) Color.White else prog.mastery.tintColor)
+                                        .background(
+                                            if (active) Color.White else prog.mastery.displayColor(palette.isDark)
+                                        )
                                 )
                             }
                         }
@@ -248,12 +248,13 @@ fun Xiao4DetailScreen(
 
                 // Question stem card (no reading material)
                 item {
+                    val stemTint = if (palette.isDark) palette.emerald else currentQuestion.setCategory.badgeColor
                     EditorialCard(cornerRadius = 15.dp, padding = 14.dp) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(
                                 imageVector = Icons.Filled.HelpOutline,
                                 contentDescription = null,
-                                tint = currentQuestion.setCategory.badgeColor,
+                                tint = stemTint,
                                 modifier = Modifier.size(15.dp)
                             )
                             Spacer(Modifier.width(5.dp))
@@ -261,7 +262,7 @@ fun Xiao4DetailScreen(
                                 text = "设问（已去除冗长材料）",
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = currentQuestion.setCategory.badgeColor
+                                color = stemTint
                             )
                         }
                         Spacer(Modifier.height(6.dp))
@@ -286,7 +287,7 @@ fun Xiao4DetailScreen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Icon(
-                                    imageVector = Icons.Filled.FormatListBulleted,
+                                    imageVector = Icons.AutoMirrored.Filled.FormatListBulleted,
                                     contentDescription = null,
                                     tint = emerald,
                                     modifier = Modifier.size(16.dp)
@@ -323,7 +324,7 @@ fun Xiao4DetailScreen(
                                         color = emerald,
                                         modifier = Modifier
                                             .clip(RoundedCornerShape(8.dp))
-                                            .background(emerald.copy(alpha = 0.11f))
+                                            .background(palette.emeraldSoft)
                                             .padding(horizontal = 9.dp, vertical = 4.dp)
                                     )
                                 }
@@ -337,7 +338,7 @@ fun Xiao4DetailScreen(
                                                     .padding(top = 2.dp)
                                                     .size(18.dp)
                                                     .clip(CircleShape)
-                                                    .background(emerald),
+                                                    .background(Color(0xFF1B6B50)),
                                                 contentAlignment = Alignment.Center
                                             ) {
                                                 Text(
@@ -462,131 +463,43 @@ fun Xiao4DetailScreen(
 
                 // Personal note card
                 item {
-                    EditorialCard(
-                        cornerRadius = 15.dp,
-                        padding = 14.dp,
+                    PersonalNoteCard(
+                        note = currentProgress.personalNote,
+                        placeholder = "记录自己的口诀、万能答题模板或串联关键词…",
                         onClick = {
                             noteDraft = currentProgress.personalNote
                             showNoteDialog = true
                         }
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.EditNote,
-                                contentDescription = null,
-                                tint = palette.gold,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(Modifier.width(5.dp))
-                            Text(
-                                text = "我的助记口诀 / 批注",
-                                fontSize = 12.5.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = palette.gold
-                            )
-                            Spacer(Modifier.weight(1f))
-                            Text(
-                                text = if (currentProgress.personalNote.isEmpty()) "点击添加" else "编辑",
-                                fontSize = 12.sp,
-                                color = palette.secondaryText
-                            )
-                        }
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            text = currentProgress.personalNote.ifEmpty { "记录自己的口诀、万能答题模板或串联关键词…" },
-                            fontSize = if (currentProgress.personalNote.isEmpty()) 12.5.sp else 14.sp,
-                            color = if (currentProgress.personalNote.isEmpty()) palette.secondaryText.copy(alpha = 0.8f) else palette.primaryText,
-                            lineHeight = 20.sp
-                        )
-                    }
+                    )
                 }
 
                 // Prev / Next question bar
                 item {
                     val prev = xiao4Store.repository.previousQuestion(currentQuestion.id)
                     val next = xiao4Store.repository.nextQuestion(currentQuestion.id)
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        if (prev != null) {
-                            EditorialCard(
-                                modifier = Modifier.weight(1f),
-                                cornerRadius = 13.dp,
-                                padding = 11.dp,
-                                onClick = {
-                                    currentQuestion = prev
-                                    selectedSubIndex = 1
-                                }
-                            ) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(
-                                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
-                                        contentDescription = null,
-                                        tint = palette.secondaryText
-                                    )
-                                    Column {
-                                        Text("上一大题", fontSize = 10.5.sp, color = palette.secondaryText)
-                                        Text(
-                                            prev.shortCode,
-                                            fontSize = 12.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = palette.primaryText,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-                                }
+                    PrevNextTopicBar(
+                        prevLabel = "上一大题",
+                        prevTitle = prev?.shortCode,
+                        onPrevClick = prev?.let { target ->
+                            {
+                                currentQuestion = target
+                                selectedSubIndex = target.subQuestions.firstOrNull()?.index ?: 1
                             }
-                        } else {
-                            Spacer(Modifier.weight(1f))
-                        }
-
-                        if (next != null) {
-                            EditorialCard(
-                                modifier = Modifier.weight(1f),
-                                cornerRadius = 13.dp,
-                                padding = 11.dp,
-                                onClick = {
-                                    currentQuestion = next
-                                    selectedSubIndex = 1
-                                }
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.End,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Column(horizontalAlignment = Alignment.End) {
-                                        Text("下一大题", fontSize = 10.5.sp, color = palette.secondaryText)
-                                        Text(
-                                            next.shortCode,
-                                            fontSize = 12.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = palette.primaryText,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-                                    Icon(
-                                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                                        contentDescription = null,
-                                        tint = palette.secondaryText
-                                    )
-                                }
+                        },
+                        nextLabel = "下一大题",
+                        nextTitle = next?.shortCode,
+                        onNextClick = next?.let { target ->
+                            {
+                                currentQuestion = target
+                                selectedSubIndex = target.subQuestions.firstOrNull()?.index ?: 1
                             }
-                        } else {
-                            Spacer(Modifier.weight(1f))
                         }
-                    }
+                    )
                 }
             }
 
             FloatingToast(
-                message = toastMessage,
+                message = toast.message,
                 modifier = Modifier.align(Alignment.TopCenter)
             )
         }
@@ -619,11 +532,11 @@ fun Xiao4DetailScreen(
             store = studyStore,
             onSave = { newKws ->
                 xiao4Store.setCustomClozeKeywords(activeEditor.key, newKws)
-                showToast("已保存本段挖空（${newKws.size} 个词）")
+                toast.show("已保存本段挖空（${newKws.size} 个词）")
             },
             onResetDefault = {
                 xiao4Store.resetCustomCloze(activeEditor.key)
-                showToast("已恢复本段默认挖空")
+                toast.show("已恢复本段默认挖空")
             },
             onDismiss = { clozeEditorTarget = null }
         )

@@ -7,8 +7,10 @@ import com.md16.politics.model.XiFocusSection
 import com.md16.politics.model.XiFocusTopic
 import kotlinx.serialization.json.Json
 
-class XiFocusRepository(context: Context) {
-    private val json = Json { ignoreUnknownKeys = true }
+class XiFocusRepository(rawJson: String) {
+    constructor(context: Context) : this(
+        context.assets.open("XiFocusData.json").bufferedReader(Charsets.UTF_8).use { it.readText() }
+    )
 
     val meta: XiFocusMeta
     val topics: List<XiFocusTopic>
@@ -16,8 +18,8 @@ class XiFocusRepository(context: Context) {
     private val topicMap: Map<String, XiFocusTopic>
 
     init {
-        val raw = context.assets.open("XiFocusData.json").bufferedReader(Charsets.UTF_8).use { it.readText() }
-        val payload = json.decodeFromString(XiFocusPayload.serializer(), raw)
+        val json = Json { ignoreUnknownKeys = true }
+        val payload = json.decodeFromString(XiFocusPayload.serializer(), rawJson)
         meta = payload.meta
         topics = payload.topics
         topicMap = topics.associateBy { it.id }

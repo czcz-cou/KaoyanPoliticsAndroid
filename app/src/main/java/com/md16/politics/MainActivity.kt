@@ -114,6 +114,11 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+
+    override fun onStop() {
+        super.onStop()
+        (application as? PoliticsApplication)?.flushAllStores()
+    }
 }
 
 private enum class TopTab(
@@ -336,14 +341,16 @@ private fun PoliticsAppRoot(app: PoliticsApplication) {
                 ) { entry ->
                     val topicId = entry.arguments?.getInt("topicId") ?: 1
                     val subIndex = entry.arguments?.getInt("subIndex") ?: 1
-                    val topic = app.questionRepository.topic(topicId) ?: app.questionRepository.topics.first()
-                    ReciteDetailScreen(
-                        topic = topic,
-                        initialSubIndex = subIndex,
-                        store = app.studyStore,
-                        audioManager = app.audioManager,
-                        onBack = { navController.popBackStack() }
-                    )
+                    val topic = app.questionRepository.topic(topicId) ?: app.questionRepository.topics.firstOrNull()
+                    if (topic != null) {
+                        ReciteDetailScreen(
+                            initialTopic = topic,
+                            initialSubIndex = subIndex,
+                            store = app.studyStore,
+                            audioManager = app.audioManager,
+                            onBack = { navController.popBackStack() }
+                        )
+                    }
                 }
 
                 composable(
@@ -355,14 +362,16 @@ private fun PoliticsAppRoot(app: PoliticsApplication) {
                 ) { entry ->
                     val questionId = entry.arguments?.getString("questionId").orEmpty()
                     val subIndex = entry.arguments?.getInt("subIndex") ?: 1
-                    val question = app.xiao4Repository.question(questionId) ?: app.xiao4Repository.questions.first()
-                    Xiao4DetailScreen(
-                        initialQuestion = question,
-                        initialSubIndex = subIndex,
-                        studyStore = app.studyStore,
-                        xiao4Store = app.xiao4Store,
-                        onBack = { navController.popBackStack() }
-                    )
+                    val question = app.xiao4Repository.question(questionId) ?: app.xiao4Repository.questions.firstOrNull()
+                    if (question != null) {
+                        Xiao4DetailScreen(
+                            initialQuestion = question,
+                            initialSubIndex = subIndex,
+                            studyStore = app.studyStore,
+                            xiao4Store = app.xiao4Store,
+                            onBack = { navController.popBackStack() }
+                        )
+                    }
                 }
 
                 composable(
@@ -372,13 +381,15 @@ private fun PoliticsAppRoot(app: PoliticsApplication) {
                     )
                 ) { entry ->
                     val topicId = entry.arguments?.getString("topicId").orEmpty()
-                    val topic = app.handbookRepository.topic(topicId) ?: app.handbookRepository.topics.first()
-                    HandbookDetailScreen(
-                        initialTopic = topic,
-                        studyStore = app.studyStore,
-                        handbookStore = app.handbookStore,
-                        onBack = { navController.popBackStack() }
-                    )
+                    val topic = app.handbookRepository.topic(topicId) ?: app.handbookRepository.topics.firstOrNull()
+                    if (topic != null) {
+                        HandbookDetailScreen(
+                            initialTopic = topic,
+                            studyStore = app.studyStore,
+                            handbookStore = app.handbookStore,
+                            onBack = { navController.popBackStack() }
+                        )
+                    }
                 }
 
                 composable(
@@ -388,13 +399,15 @@ private fun PoliticsAppRoot(app: PoliticsApplication) {
                     )
                 ) { entry ->
                     val topicId = entry.arguments?.getString("topicId").orEmpty()
-                    val topic = app.xiFocusRepository.topic(topicId) ?: app.xiFocusRepository.topics.first()
-                    XiFocusDetailScreen(
-                        initialTopic = topic,
-                        studyStore = app.studyStore,
-                        xiFocusStore = app.xiFocusStore,
-                        onBack = { navController.popBackStack() }
-                    )
+                    val topic = app.xiFocusRepository.topic(topicId) ?: app.xiFocusRepository.topics.firstOrNull()
+                    if (topic != null) {
+                        XiFocusDetailScreen(
+                            initialTopic = topic,
+                            studyStore = app.studyStore,
+                            xiFocusStore = app.xiFocusStore,
+                            onBack = { navController.popBackStack() }
+                        )
+                    }
                 }
             }
 

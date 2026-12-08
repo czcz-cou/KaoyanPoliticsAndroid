@@ -9,6 +9,9 @@ import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.media.MediaPlayer
 import android.os.Build
+import android.os.SystemClock
+import android.support.v4.media.session.PlaybackStateCompat
+import android.util.Log
 import com.md16.politics.data.QuestionRepository
 import com.md16.politics.data.StudyStore
 import com.md16.politics.model.AudioLoopMode
@@ -90,11 +93,14 @@ class AudioPlaybackManager(
 
     private var previewPlayer: MediaPlayer? = null
     private var previewJob: Job? = null
+
     private var sleepJob: Job? = null
+    private var sleepDeadlineElapsedMs: Long? = null
 
     private val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
     private var focusRequest: AudioFocusRequest? = null
     private var resumeOnFocusGain = false
+    private var isDucked = false
     private var noisyReceiverRegistered = false
 
     private val noisyReceiver = object : BroadcastReceiver() {
@@ -109,15 +115,23 @@ class AudioPlaybackManager(
         when (change) {
             AudioManager.AUDIOFOCUS_LOSS -> {
                 resumeOnFocusGain = false
-                if (_uiState.value.isPlaying) pause()
+                isDucked = false
+                if (_uiState.value.isPlaying || _uiState.value.isSynthesizingOnline) pause()
             }
             AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
-                if (_uiState.value.isPlaying) {
+                isDucked = false
+                if (_uiState.value.isPlaying || _uiState.value.isSynthesizingOnline) {
                     resumeOnFocusGain = true
                     pause()
                 }
             }
+            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
+                isDucked = true
+                runCatching { mediaPlayer?.setVolume(DUCK_VOLUME, DUCK_VOLUME) }
+            }
             AudioManager.AUDIOFOCUS_GAIN -> {
+                isDucked = false
+                runCatching { mediaPlayer?.setVolume(1.0f, 1.0f) }
                 if (resumeOnFocusGain && _uiState.value.isPaused) {
                     resumeOnFocusGain = false
                     resume()
@@ -148,8 +162,8 @@ class AudioPlaybackManager(
                 )
             }
             _uiState.update { it.copy(offlineVoices = profiles) }
-        } catch (_: Exception) {
-            // Audio pack not bundled
+        } catch (e: Exception) {
+            runCatching { Log.w(TAG, "OfflineAudio manifest unavailable", e) }
         }
     }
 
@@ -236,11 +250,15 @@ class AudioPlaybackManager(
 
         val pack = packsById[profile.id] ?: return
         try {
-            val afd = context.assets.openFd("OfflineAudio/${pack.sampleFile}")
             val player = MediaPlayer().apply {
                 setAudioAttributes(buildSpeechAttributes())
-                setDataSource(afd.fileDescriptor, afd.startOffset, afd.length)
-                afd.close()
+                context.assets.openFd("OfflineAudio/${pack.sampleFile}").use { afd ->
+                    setDataSource(afd.fileDescriptor, afd.startOffset, afd.length)
+                }
+                setOnErrorListener { _, _, _ ->
+                    stopPreview()
+                    true
+                }
                 prepare()
                 seekTo((pack.sampleStartSec * 1000).toLong(), MediaPlayer.SEEK_CLOSEST)
             }
@@ -259,7 +277,8 @@ class AudioPlaybackManager(
                     delay(80)
                 }
             }
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            runCatching { Log.e(TAG, "Preview playback failed", e) }
             stopPreview()
         }
     }
@@ -276,6 +295,11 @@ class AudioPlaybackManager(
             val player = MediaPlayer().apply {
                 setAudioAttributes(buildSpeechAttributes())
                 setDataSource(file.absolutePath)
+                setOnErrorListener { _, _, _ ->
+                    runCatching { file.delete() }
+                    stopPreview()
+                    true
+                }
                 prepare()
                 setOnCompletionListener { stopPreview() }
             }
@@ -341,18 +365,35 @@ class AudioPlaybackManager(
         } ?: 0
 
         try {
-            val afd = context.assets.openFd("OfflineAudio/${track.file}")
             val player = MediaPlayer().apply {
                 setAudioAttributes(buildSpeechAttributes())
-                setDataSource(afd.fileDescriptor, afd.startOffset, afd.length)
-                afd.close()
+                context.assets.openFd("OfflineAudio/${track.file}").use { afd ->
+                    setDataSource(afd.fileDescriptor, afd.startOffset, afd.length)
+                }
                 prepare()
             }
             mediaPlayer = player
             currentTrack = track
+            applyCurrentVolume(player)
 
             requestAudioFocus()
             registerNoisyReceiver()
+
+            player.setOnErrorListener { mp, what, extra ->
+                if (mediaPlayer === mp) {
+                    runCatching { Log.e(TAG, "Offline MediaPlayer error: what=$what extra=$extra") }
+                    teardownMediaPlayerOnly()
+                    _uiState.update {
+                        it.copy(
+                            isPlaying = false,
+                            isPaused = true,
+                            lastPlaybackError = "离线音频解码异常（错误码 $what），请重试或切换女声"
+                        )
+                    }
+                    syncServiceState(active = true, allowForegroundStart = false)
+                }
+                true // Consume error so Android does not trigger OnCompletionListener runaway skip
+            }
 
             player.setOnCompletionListener {
                 if (mediaPlayer === player && _uiState.value.isPlaying && !isAdvancingTrack) {
@@ -374,8 +415,9 @@ class AudioPlaybackManager(
 
             seekAndStart(player, filtered[startIdx].startSec, shouldPlay = true)
             startTicker(player)
-            syncServiceState(active = true)
-        } catch (_: Exception) {
+            syncServiceState(active = true, allowForegroundStart = true)
+        } catch (e: Exception) {
+            runCatching { Log.e(TAG, "Offline track play failed", e) }
             stop()
         }
     }
@@ -399,7 +441,7 @@ class AudioPlaybackManager(
         onlinePrefetchJob?.cancel()
         runCatching { mediaPlayer?.pause() }
         _uiState.update { it.copy(isPlaying = false, isSynthesizingOnline = false, isPaused = true) }
-        syncServiceState(active = true)
+        syncServiceState(active = true, allowForegroundStart = false)
     }
 
     fun resume() {
@@ -407,10 +449,11 @@ class AudioPlaybackManager(
         val player = mediaPlayer
         if (player != null) {
             requestAudioFocus()
+            applyCurrentVolume(player)
             applySpeedToPlayer(player)
             runCatching { player.start() }
-            _uiState.update { it.copy(isPlaying = true, isPaused = false) }
-            syncServiceState(active = true)
+            _uiState.update { it.copy(isPlaying = true, isPaused = false, lastPlaybackError = null) }
+            syncServiceState(active = true, allowForegroundStart = true)
         } else if (_uiState.value.isUsingCustomOnlineVoice && _uiState.value.currentSegmentIndex in _uiState.value.segments.indices) {
             playOnlineSegment(_uiState.value.currentSegmentIndex)
         } else {
@@ -432,7 +475,7 @@ class AudioPlaybackManager(
                 currentSegmentIndex = 0
             )
         }
-        syncServiceState(active = false)
+        syncServiceState(active = false, allowForegroundStart = false)
     }
 
     fun playNextTrack() {
@@ -468,8 +511,51 @@ class AudioPlaybackManager(
         _uiState.update { it.copy(currentSegmentIndex = index, isPlaying = true, isPaused = false) }
         requestAudioFocus()
         seekAndStart(player, segments[index].startSec, shouldPlay = true)
-        syncServiceState(active = true)
+        syncServiceState(active = true, allowForegroundStart = true)
     }
+
+    fun seekToMs(posMs: Long) {
+        val state = _uiState.value
+        if (state.isUsingCustomOnlineVoice) return
+        val player = mediaPlayer ?: return
+        val clamped = posMs.coerceAtLeast(0L)
+        val sec = clamped / 1000.0
+        val matchedIdx = state.segments.indexOfFirst { sec >= it.startSec - 0.05 && sec < it.endSec }
+            .takeIf { it >= 0 }
+            ?: state.segments.indexOfLast { sec >= it.startSec }.coerceAtLeast(0)
+        if (matchedIdx in state.segments.indices) {
+            _uiState.update { it.copy(currentSegmentIndex = matchedIdx) }
+        }
+        lastSeekMillis = SystemClock.elapsedRealtime()
+        runCatching { player.seekTo(clamped, MediaPlayer.SEEK_CLOSEST) }
+        syncServiceState(active = true, allowForegroundStart = false, metadataOnly = true)
+    }
+
+    fun currentPositionMs(): Long {
+        val state = _uiState.value
+        if (state.isUsingCustomOnlineVoice) {
+            return if (state.segments.isEmpty()) PlaybackStateCompat.PLAYBACK_POSITION_UNKNOWN
+            else (state.currentSegmentIndex * 1000L)
+        }
+        val player = mediaPlayer ?: return PlaybackStateCompat.PLAYBACK_POSITION_UNKNOWN
+        return runCatching { player.currentPosition.toLong().coerceAtLeast(0L) }
+            .getOrDefault(PlaybackStateCompat.PLAYBACK_POSITION_UNKNOWN)
+    }
+
+    fun currentDurationMs(): Long {
+        val state = _uiState.value
+        if (state.isUsingCustomOnlineVoice) {
+            return if (state.segments.isEmpty()) 0L else state.segments.size * 1000L
+        }
+        val track = currentTrack
+        if (track != null && track.durationSec > 0.0) {
+            return (track.durationSec * 1000.0).toLong()
+        }
+        return runCatching { mediaPlayer?.duration?.toLong()?.coerceAtLeast(0L) ?: 0L }.getOrDefault(0L)
+    }
+
+    fun currentPlaybackRate(): Float =
+        store.currentState.settings.speechRateMultiplier.coerceIn(0.75f, 1.5f)
 
     fun applyAudioSettingsChange() {
         if (_uiState.value.isUsingCustomOnlineVoice) {
@@ -485,6 +571,9 @@ class AudioPlaybackManager(
                     _uiState.update { it.copy(segments = rebuilt, currentSegmentIndex = 0) }
                     if (_uiState.value.isPlaying) playOnlineSegment(0)
                 }
+            }
+            if (_uiState.value.hasActiveSession) {
+                syncServiceState(active = true, allowForegroundStart = false, metadataOnly = true)
             }
             return
         }
@@ -508,7 +597,7 @@ class AudioPlaybackManager(
             _uiState.update { it.copy(segments = newSegments, currentSegmentIndex = 0) }
             seekAndStart(player, newSegments[0].startSec, shouldPlay = _uiState.value.isPlaying)
         }
-        syncServiceState(active = _uiState.value.hasActiveSession)
+        syncServiceState(active = _uiState.value.hasActiveSession, allowForegroundStart = false, metadataOnly = true)
     }
 
     fun currentPlaylistQueue(): List<SubQuestion> {
@@ -526,31 +615,45 @@ class AudioPlaybackManager(
         }
     }
 
+    /**
+     * Monotonic Doze-proof sleep timer anchored to SystemClock.elapsedRealtime().
+     */
     fun setSleepTimer(option: SleepTimerOption) {
         sleepJob?.cancel()
         sleepJob = null
+        sleepDeadlineElapsedMs = null
         when (option) {
             SleepTimerOption.OFF, SleepTimerOption.END_OF_CURRENT -> {
                 _uiState.update { it.copy(sleepTimerOption = option, sleepRemainingSeconds = null) }
             }
             else -> {
-                var remaining = option.minutes * 60
-                _uiState.update { it.copy(sleepTimerOption = option, sleepRemainingSeconds = remaining) }
+                val totalMs = option.minutes * 60_000L
+                val deadline = SystemClock.elapsedRealtime() + totalMs
+                sleepDeadlineElapsedMs = deadline
+                _uiState.update { it.copy(sleepTimerOption = option, sleepRemainingSeconds = option.minutes * 60) }
                 sleepJob = scope.launch {
-                    while (isActive && remaining > 0) {
-                        delay(1000)
-                        remaining -= 1
-                        if (remaining <= 0) {
-                            pause()
-                            cancelSleepTimer()
-                            break
-                        } else {
-                            _uiState.update { it.copy(sleepRemainingSeconds = remaining) }
-                        }
+                    while (isActive) {
+                        delay(500)
+                        if (checkSleepDeadlineReached()) break
                     }
                 }
             }
         }
+    }
+
+    private fun checkSleepDeadlineReached(): Boolean {
+        val deadline = sleepDeadlineElapsedMs ?: return false
+        val remainingMs = deadline - SystemClock.elapsedRealtime()
+        if (remainingMs <= 0L) {
+            pause()
+            cancelSleepTimer()
+            return true
+        }
+        val remainingSec = ((remainingMs + 999L) / 1000L).toInt()
+        if (_uiState.value.sleepRemainingSeconds != remainingSec) {
+            _uiState.update { it.copy(sleepRemainingSeconds = remainingSec) }
+        }
+        return false
     }
 
     // MARK: - Custom Online TTS Pipeline
@@ -580,6 +683,7 @@ class AudioPlaybackManager(
     }
 
     private fun playOnlineSegment(index: Int) {
+        if (checkSleepDeadlineReached()) return
         val segments = _uiState.value.segments
         val config = store.currentState.settings.customTTS
         if (index !in segments.indices || !config.isReady) {
@@ -609,14 +713,14 @@ class AudioPlaybackManager(
                 isPaused = false
             )
         }
-        syncServiceState(active = true)
+        syncServiceState(active = true, allowForegroundStart = true)
 
         val seg = segments[index]
         onlineSynthJob = scope.launch {
             try {
                 val file = customClient.synthesizeOrCached(seg.spokenText, config)
                 if (onlinePlayToken != token) return@launch
-                playCachedSegmentFile(file, index, token, config)
+                playCachedSegmentFile(file, seg.spokenText, index, token, config)
             } catch (e: Exception) {
                 if (onlinePlayToken != token) return@launch
                 _uiState.update {
@@ -627,13 +731,14 @@ class AudioPlaybackManager(
                         lastPlaybackError = e.message ?: "在线语音请求失败"
                     )
                 }
-                syncServiceState(active = true)
+                syncServiceState(active = true, allowForegroundStart = false)
             }
         }
     }
 
     private fun playCachedSegmentFile(
         file: File,
+        spokenText: String,
         segmentIndex: Int,
         token: String,
         config: CustomTTSConfig
@@ -647,10 +752,31 @@ class AudioPlaybackManager(
             mediaPlayer = player
             requestAudioFocus()
             registerNoisyReceiver()
+            applyCurrentVolume(player)
             applySpeedToPlayer(player)
+
+            player.setOnErrorListener { mp, what, extra ->
+                if (onlinePlayToken == token && mediaPlayer === mp) {
+                    runCatching { Log.e(TAG, "Online MediaPlayer error: what=$what extra=$extra") }
+                    runCatching { file.delete() }
+                    scope.launch { customClient.invalidateCache(spokenText, config) }
+                    teardownMediaPlayerOnly()
+                    _uiState.update {
+                        it.copy(
+                            isSynthesizingOnline = false,
+                            isPlaying = false,
+                            isPaused = true,
+                            lastPlaybackError = "缓存音频解码失败（错误码 $what），已清理坏缓存，请点击重试"
+                        )
+                    }
+                    syncServiceState(active = true, allowForegroundStart = false)
+                }
+                true
+            }
 
             player.setOnCompletionListener {
                 if (onlinePlayToken != token || mediaPlayer !== player) return@setOnCompletionListener
+                if (checkSleepDeadlineReached()) return@setOnCompletionListener
                 val nextIdx = segmentIndex + 1
                 if (nextIdx in _uiState.value.segments.indices) {
                     playOnlineSegment(nextIdx)
@@ -668,7 +794,7 @@ class AudioPlaybackManager(
                 )
             }
             player.start()
-            syncServiceState(active = true)
+            syncServiceState(active = true, allowForegroundStart = true)
 
             // Prefetch next 2 segments in background for seamless transitions
             val segs = _uiState.value.segments
@@ -683,14 +809,17 @@ class AudioPlaybackManager(
                 }
             }
         } catch (e: Exception) {
+            runCatching { file.delete() }
+            scope.launch { customClient.invalidateCache(spokenText, config) }
             _uiState.update {
                 it.copy(
                     isSynthesizingOnline = false,
                     isPlaying = false,
                     isPaused = true,
-                    lastPlaybackError = e.message ?: "无法播放缓存音频"
+                    lastPlaybackError = e.message ?: "无法播放缓存音频，已清除损坏文件请重试"
                 )
             }
+            syncServiceState(active = true, allowForegroundStart = false)
         }
     }
 
@@ -776,23 +905,30 @@ class AudioPlaybackManager(
     private fun cancelSleepTimer() {
         sleepJob?.cancel()
         sleepJob = null
+        sleepDeadlineElapsedMs = null
         _uiState.update { it.copy(sleepTimerOption = SleepTimerOption.OFF, sleepRemainingSeconds = null) }
     }
 
     private fun seekAndStart(player: MediaPlayer, seconds: Double, shouldPlay: Boolean) {
-        lastSeekMillis = System.currentTimeMillis()
+        lastSeekMillis = SystemClock.elapsedRealtime()
         val targetMs = maxOf(0L, (seconds * 1000.0).toLong())
         runCatching {
             player.seekTo(targetMs, MediaPlayer.SEEK_CLOSEST)
             if (shouldPlay) {
+                applyCurrentVolume(player)
                 applySpeedToPlayer(player)
                 if (!player.isPlaying) player.start()
             }
         }
     }
 
+    private fun applyCurrentVolume(player: MediaPlayer) {
+        val vol = if (isDucked) DUCK_VOLUME else 1.0f
+        runCatching { player.setVolume(vol, vol) }
+    }
+
     private fun applySpeedToPlayer(player: MediaPlayer) {
-        val rate = store.currentState.settings.speechRateMultiplier.coerceIn(0.75f, 1.5f)
+        val rate = currentPlaybackRate()
         runCatching {
             val params = player.playbackParams
             params.speed = rate
@@ -806,9 +942,10 @@ class AudioPlaybackManager(
         tickJob = scope.launch {
             while (isActive && mediaPlayer === player) {
                 delay(80)
+                if (checkSleepDeadlineReached()) break
                 val state = _uiState.value
                 if (!state.isPlaying || state.segments.isEmpty()) continue
-                if (System.currentTimeMillis() - lastSeekMillis < 160L) continue
+                if (SystemClock.elapsedRealtime() - lastSeekMillis < 160L) continue
 
                 val currentSec = runCatching { player.currentPosition / 1000.0 }.getOrNull() ?: continue
                 val lastEnd = state.segments.last().endSec
@@ -826,6 +963,7 @@ class AudioPlaybackManager(
                 if (activeIdx >= 0) {
                     if (activeIdx != state.currentSegmentIndex) {
                         _uiState.update { it.copy(currentSegmentIndex = activeIdx) }
+                        syncServiceState(active = true, allowForegroundStart = false, metadataOnly = true)
                     }
                     continue
                 }
@@ -834,12 +972,14 @@ class AudioPlaybackManager(
                 if (nextIdx >= 0) {
                     _uiState.update { it.copy(currentSegmentIndex = nextIdx) }
                     seekAndStart(player, state.segments[nextIdx].startSec, shouldPlay = true)
+                    syncServiceState(active = true, allowForegroundStart = false, metadataOnly = true)
                 }
             }
         }
     }
 
     private fun handleFinishedSubQuestion() {
+        if (checkSleepDeadlineReached()) return
         if (_uiState.value.sleepTimerOption == SleepTimerOption.END_OF_CURRENT) {
             pause()
             cancelSleepTimer()
@@ -859,20 +999,6 @@ class AudioPlaybackManager(
         if (queue.isEmpty()) return current
         val idx = queue.indexOfFirst { it.id == current.id }
         return if (idx >= 0) queue[(idx + 1) % queue.size] else queue.first()
-    }
-
-    private fun allowedKinds(playScope: AudioPlayScope): Set<SpeechSegment.Kind> = when (playScope) {
-        AudioPlayScope.QUESTION_AND_ANSWER -> setOf(
-            SpeechSegment.Kind.HEADER,
-            SpeechSegment.Kind.QUESTION,
-            SpeechSegment.Kind.ANSWER_PARAGRAPH
-        )
-        AudioPlayScope.ANSWER_ONLY -> setOf(SpeechSegment.Kind.ANSWER_PARAGRAPH)
-        AudioPlayScope.MIND_MAP_AND_ANSWER -> setOf(
-            SpeechSegment.Kind.HEADER,
-            SpeechSegment.Kind.MIND_MAP,
-            SpeechSegment.Kind.ANSWER_PARAGRAPH
-        )
     }
 
     private fun filterSegments(track: OfflineTrack, playScope: AudioPlayScope): List<SpeechSegment> {
@@ -896,6 +1022,8 @@ class AudioPlaybackManager(
     private fun teardownMediaPlayerOnly() {
         tickJob?.cancel()
         tickJob = null
+        runCatching { mediaPlayer?.setOnErrorListener(null) }
+        runCatching { mediaPlayer?.setOnCompletionListener(null) }
         runCatching { mediaPlayer?.stop() }
         runCatching { mediaPlayer?.release() }
         mediaPlayer = null
@@ -918,9 +1046,11 @@ class AudioPlaybackManager(
             .build()
 
     private fun requestAudioFocus() {
+        abandonAudioFocus()
         val req = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
             .setAudioAttributes(buildSpeechAttributes())
             .setAcceptsDelayedFocusGain(false)
+            .setWillPauseWhenDucked(false)
             .setOnAudioFocusChangeListener(focusChangeListener)
             .build()
         focusRequest = req
@@ -928,8 +1058,9 @@ class AudioPlaybackManager(
     }
 
     private fun abandonAudioFocus() {
-        focusRequest?.let { audioManager.abandonAudioFocusRequest(it) }
+        focusRequest?.let { runCatching { audioManager.abandonAudioFocusRequest(it) } }
         focusRequest = null
+        isDucked = false
     }
 
     private fun registerNoisyReceiver() {
@@ -949,22 +1080,50 @@ class AudioPlaybackManager(
         noisyReceiverRegistered = false
     }
 
-    private fun syncServiceState(active: Boolean) {
+    private fun syncServiceState(
+        active: Boolean,
+        allowForegroundStart: Boolean = true,
+        metadataOnly: Boolean = false
+    ) {
         try {
             val intent = Intent(context, AudioPlaybackService::class.java).apply {
-                action = if (active) AudioPlaybackService.ACTION_SYNC else AudioPlaybackService.ACTION_STOP
+                action = when {
+                    !active -> AudioPlaybackService.ACTION_STOP
+                    metadataOnly -> AudioPlaybackService.ACTION_UPDATE_META
+                    else -> AudioPlaybackService.ACTION_SYNC
+                }
             }
-            if (active) {
-                context.startForegroundService(intent)
-            } else {
+            if (!active) {
                 context.stopService(intent)
+                return
             }
-        } catch (_: Exception) {
-            // Best-effort foreground notification sync
+            if (AudioPlaybackService.isRunning) {
+                context.startService(intent)
+            } else if (allowForegroundStart) {
+                context.startForegroundService(intent)
+            }
+        } catch (e: Exception) {
+            runCatching { Log.w(TAG, "Service state sync skipped", e) }
         }
     }
 
     companion object {
+        private const val TAG = "AudioPlaybackManager"
+        private const val DUCK_VOLUME = 0.25f
         const val CUSTOM_ONLINE_VOICE_ID = "custom_online"
+
+        fun allowedKinds(playScope: AudioPlayScope): Set<SpeechSegment.Kind> = when (playScope) {
+            AudioPlayScope.QUESTION_AND_ANSWER -> setOf(
+                SpeechSegment.Kind.HEADER,
+                SpeechSegment.Kind.QUESTION,
+                SpeechSegment.Kind.ANSWER_PARAGRAPH
+            )
+            AudioPlayScope.ANSWER_ONLY -> setOf(SpeechSegment.Kind.ANSWER_PARAGRAPH)
+            AudioPlayScope.MIND_MAP_AND_ANSWER -> setOf(
+                SpeechSegment.Kind.HEADER,
+                SpeechSegment.Kind.MIND_MAP,
+                SpeechSegment.Kind.ANSWER_PARAGRAPH
+            )
+        }
     }
 }

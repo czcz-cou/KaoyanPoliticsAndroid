@@ -11,25 +11,26 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
-import kotlinx.serialization.json.Json
 import java.io.File
 
 /**
  * Strictly isolated mastery & bookmark store for 《决战考前必背手册》.
  */
 class HandbookStore(
-    context: Context,
+    private val stateFile: File,
     val repository: HandbookRepository
 ) {
-    private val json = Json {
-        ignoreUnknownKeys = true
-        prettyPrint = true
-        encodeDefaults = true
-    }
-    private val stateFile = File(context.filesDir, "handbook_study_state_v1.json")
+    constructor(context: Context, repository: HandbookRepository) : this(
+        stateFile = File(context.filesDir, "handbook_study_state_v1.json"),
+        repository = repository
+    )
 
-    private val _state = MutableStateFlow(loadState())
+    private val _state = MutableStateFlow(
+        PersistenceIO.loadWithBackup(stateFile, PersistedHandbookState.serializer()) { PersistedHandbookState() }
+    )
     val state: StateFlow<PersistedHandbookState> = _state.asStateFlow()
+
+    val currentState: PersistedHandbookState get() = _state.value
 
     fun progress(topicId: String, snapshot: PersistedHandbookState = _state.value): SubQuestionProgress =
         snapshot.progressById[topicId] ?: SubQuestionProgress(subQuestionId = topicId)
@@ -76,7 +77,7 @@ class HandbookStore(
     fun markVisited(topicId: String) {
         if (_state.value.lastStudiedTopicId == topicId) return
         _state.update { it.copy(lastStudiedTopicId = topicId) }
-        persist()
+        persist(debounceMs = 250L)
     }
 
     fun hasCustomCloze(key: String, snapshot: PersistedHandbookState = _state.value): Boolean =
@@ -116,6 +117,15 @@ class HandbookStore(
         persist()
     }
 
+    fun applyRestoredState(restored: PersistedHandbookState) {
+        _state.value = restored
+        persist()
+    }
+
+    fun flushPendingSave() {
+        PersistenceIO.flush(stateFile)
+    }
+
     companion object {
         fun clozeKey(topicId: String, pointIndex: Int): String = "${topicId}::p$pointIndex"
     }
@@ -127,46 +137,26 @@ class HandbookStore(
         repository.topics.count { progress(it.id, snapshot).mastery == level }
 
     fun overallProgressRatio(snapshot: PersistedHandbookState = _state.value): Float {
-        val total = maxOf(1, repository.topics.size)
-        val mastered = countByMastery(MasteryLevel.MASTERED, snapshot)
-        val familiar = countByMastery(MasteryLevel.FAMILIAR, snapshot)
-        val learning = countByMastery(MasteryLevel.LEARNING, snapshot)
-        val weighted = mastered + familiar * 0.6 + learning * 0.25
-        return (weighted / total).toFloat().coerceIn(0f, 1f)
+        val topics = repository.topics
+        if (topics.isEmpty()) return 0f
+        val weighted = topics.sumOf { progress(it.id, snapshot).mastery.progressWeight }
+        return (weighted / topics.size).toFloat().coerceIn(0f, 1f)
     }
 
     fun subjectProgress(category: HandbookSubject, snapshot: PersistedHandbookState = _state.value): SubjectProgressInfo {
         val list = repository.topicsIn(category)
         val mastered = list.count { progress(it.id, snapshot).mastery == MasteryLevel.MASTERED }
-        val weighted = list.sumOf { t ->
-            when (progress(t.id, snapshot).mastery) {
-                MasteryLevel.UNSTARTED -> 0.0
-                MasteryLevel.LEARNING -> 0.3
-                MasteryLevel.FAMILIAR -> 0.65
-                MasteryLevel.MASTERED -> 1.0
-            }
-        }
-        val ratio = if (list.isEmpty()) 0f else (weighted / list.size).toFloat()
+        val weighted = list.sumOf { t -> progress(t.id, snapshot).mastery.progressWeight }
+        val ratio = if (list.isEmpty()) 0f else (weighted / list.size).toFloat().coerceIn(0f, 1f)
         return SubjectProgressInfo(mastered = mastered, total = list.size, ratio = ratio)
     }
 
-    private fun loadState(): PersistedHandbookState {
-        if (!stateFile.exists()) return PersistedHandbookState()
-        return try {
-            json.decodeFromString(PersistedHandbookState.serializer(), stateFile.readText(Charsets.UTF_8))
-        } catch (_: Exception) {
-            PersistedHandbookState()
-        }
-    }
-
-    private fun persist() {
-        try {
-            val encoded = json.encodeToString(PersistedHandbookState.serializer(), _state.value)
-            val tmp = File(stateFile.parentFile, "${stateFile.name}.tmp")
-            tmp.writeText(encoded, Charsets.UTF_8)
-            tmp.renameTo(stateFile)
-        } catch (_: Exception) {
-            // Best-effort persistence
-        }
+    private fun persist(debounceMs: Long = 0L) {
+        PersistenceIO.scheduleWrite(
+            file = stateFile,
+            serializer = PersistedHandbookState.serializer(),
+            valueProvider = { _state.value },
+            debounceMs = debounceMs
+        )
     }
 }

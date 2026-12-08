@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.FormatListBulleted
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -355,33 +356,44 @@ fun MindMapCard(
     }
 }
 
-private data class KeywordMatch(
+data class KeywordMatch(
     val start: Int,
     val endExclusive: Int,
-    val keywordIndex: Int,
+    val matchIndex: Int,
     val keyword: String
 )
 
-private fun findKeywordMatches(text: String, keywords: List<String>): List<KeywordMatch> {
-    val matches = mutableListOf<KeywordMatch>()
-    keywords.forEachIndexed { idx, kw ->
-        if (kw.isNotEmpty()) {
-            val start = text.indexOf(kw)
-            if (start >= 0) {
-                matches.add(KeywordMatch(start, start + kw.length, idx, kw))
+/**
+ * Pure cloze-keyword matcher supporting:
+ * - Multi-occurrence matching across the full paragraph
+ * - Longest-match tie-breaking when two keywords share a start offset
+ * - Non-overlapping greedy selection with stable sequential match indices
+ */
+object ClozeMatcher {
+    fun findMatches(text: String, keywords: List<String>): List<KeywordMatch> {
+        if (text.isEmpty() || keywords.isEmpty()) return emptyList()
+        val raw = mutableListOf<Triple<Int, Int, String>>()
+        val uniqueKeywords = keywords.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        for (kw in uniqueKeywords) {
+            var searchFrom = 0
+            while (searchFrom < text.length) {
+                val found = text.indexOf(kw, startIndex = searchFrom)
+                if (found < 0) break
+                raw.add(Triple(found, found + kw.length, kw))
+                searchFrom = found + kw.length
             }
         }
-    }
-    matches.sortBy { it.start }
-    val clean = mutableListOf<KeywordMatch>()
-    var lastEnd = 0
-    for (m in matches) {
-        if (m.start >= lastEnd) {
-            clean.add(m)
-            lastEnd = m.endExclusive
+        raw.sortWith(compareBy<Triple<Int, Int, String>> { it.first }.thenByDescending { it.second - it.first })
+        val clean = mutableListOf<KeywordMatch>()
+        var lastEnd = 0
+        for ((start, end, kw) in raw) {
+            if (start >= lastEnd) {
+                clean.add(KeywordMatch(start = start, endExclusive = end, matchIndex = clean.size, keyword = kw))
+                lastEnd = end
+            }
         }
+        return clean
     }
-    return clean
 }
 
 @Composable
@@ -402,12 +414,15 @@ fun ClozeParagraphCard(
     val palette = LocalAppPalette.current
     val haptics = LocalHapticFeedback.current
     val effectiveKeywords = activeKeywordsOverride ?: paragraph.clozeKeywords
-    var revealedIndices by remember(paragraph.stableId, mode, effectiveKeywords) { mutableStateOf(setOf<Int>()) }
+    val matches = remember(paragraph.stableId, paragraph.text, effectiveKeywords) {
+        ClozeMatcher.findMatches(paragraph.text, effectiveKeywords)
+    }
+    var revealedIndices by remember(paragraph.stableId, mode, matches) { mutableStateOf(setOf<Int>()) }
     var isOutlineExpanded by remember(paragraph.stableId, mode) { mutableStateOf(false) }
 
     LaunchedEffect(revealSignal) {
         if (revealSignal > 0) {
-            revealedIndices = effectiveKeywords.indices.toSet()
+            revealedIndices = matches.indices.toSet()
             isOutlineExpanded = true
         }
     }
@@ -420,8 +435,7 @@ fun ClozeParagraphCard(
 
     val bodyFontSize = (16.5f * fontSizeScale).sp
     val bodyLineHeight = (27f * fontSizeScale).sp
-    val matches = remember(paragraph.stableId, effectiveKeywords) { findKeywordMatches(paragraph.text, effectiveKeywords) }
-    val keyRed = Color(0xFFC62828)
+    val keyRed = palette.keyRed
 
     EditorialCard(
         cornerRadius = 15.dp,
@@ -444,7 +458,7 @@ fun ClozeParagraphCard(
                     .background(
                         when {
                             isCurrentlySpoken -> palette.accent
-                            isRedKeyPoint -> keyRed
+                            isRedKeyPoint -> Color(0xFFC62828)
                             else -> palette.accentSoft
                         }
                     )
@@ -460,7 +474,7 @@ fun ClozeParagraphCard(
                     color = keyRed,
                     modifier = Modifier
                         .clip(CircleShape)
-                        .background(keyRed.copy(alpha = 0.12f))
+                        .background(palette.keyRedSoft)
                         .padding(horizontal = 6.dp, vertical = 2.dp)
                 )
             }
@@ -484,10 +498,10 @@ fun ClozeParagraphCard(
 
             Spacer(Modifier.weight(1f))
 
-            if (mode == ReciteMode.CLOZE && effectiveKeywords.isNotEmpty()) {
-                val allRevealed = revealedIndices.size >= effectiveKeywords.size
+            if (mode == ReciteMode.CLOZE && matches.isNotEmpty()) {
+                val allRevealed = revealedIndices.size >= matches.size
                 Text(
-                    text = if (allRevealed) "重新遮住" else "揭晓(${revealedIndices.size}/${effectiveKeywords.size})",
+                    text = if (allRevealed) "重新遮住" else "揭晓(${revealedIndices.size}/${matches.size})",
                     fontSize = 11.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = palette.secondaryText,
@@ -499,7 +513,7 @@ fun ClozeParagraphCard(
                             revealedIndices = if (allRevealed) {
                                 emptySet()
                             } else {
-                                effectiveKeywords.indices.toSet()
+                                matches.indices.toSet()
                             }
                         }
                         .padding(horizontal = 8.dp, vertical = 4.dp)
@@ -559,12 +573,14 @@ fun ClozeParagraphCard(
                 val fullAnnotated = remember(paragraph.stableId, highlightKeywordsInFullMode, palette, matches) {
                     buildFullAnnotatedText(paragraph.text, if (highlightKeywordsInFullMode) matches else emptyList(), palette)
                 }
-                Text(
-                    text = fullAnnotated,
-                    fontSize = bodyFontSize,
-                    lineHeight = bodyLineHeight,
-                    color = palette.primaryText
-                )
+                SelectionContainer {
+                    Text(
+                        text = fullAnnotated,
+                        fontSize = bodyFontSize,
+                        lineHeight = bodyLineHeight,
+                        color = palette.primaryText
+                    )
+                }
             }
 
             ReciteMode.CLOZE -> {
@@ -577,9 +593,9 @@ fun ClozeParagraphCard(
                                 append(text.substring(cursor, m.start))
                             }
                         }
-                        val isRevealed = m.keywordIndex in revealedIndices
+                        val isRevealed = m.matchIndex in revealedIndices
                         val link = LinkAnnotation.Clickable(
-                            tag = "cloze_${m.keywordIndex}",
+                            tag = "cloze_${m.matchIndex}",
                             styles = TextLinkStyles(
                                 style = if (isRevealed) {
                                     SpanStyle(
@@ -597,10 +613,10 @@ fun ClozeParagraphCard(
                             )
                         ) {
                             haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            revealedIndices = if (m.keywordIndex in revealedIndices) {
-                                revealedIndices - m.keywordIndex
+                            revealedIndices = if (m.matchIndex in revealedIndices) {
+                                revealedIndices - m.matchIndex
                             } else {
-                                revealedIndices + m.keywordIndex
+                                revealedIndices + m.matchIndex
                             }
                         }
                         withLink(link) {
@@ -625,7 +641,7 @@ fun ClozeParagraphCard(
                     lineHeight = (29f * fontSizeScale).sp
                 )
                 Spacer(Modifier.height(6.dp))
-                if (effectiveKeywords.isEmpty()) {
+                if (matches.isEmpty()) {
                     if (onEditCloze != null) {
                         Row(
                             modifier = Modifier
@@ -659,12 +675,14 @@ fun ClozeParagraphCard(
                     val fullAnnotated = remember(paragraph.stableId, highlightKeywordsInFullMode, palette, matches) {
                         buildFullAnnotatedText(paragraph.text, if (highlightKeywordsInFullMode) matches else emptyList(), palette)
                     }
-                    Text(
-                        text = fullAnnotated,
-                        fontSize = bodyFontSize,
-                        lineHeight = bodyLineHeight,
-                        color = palette.primaryText
-                    )
+                    SelectionContainer {
+                        Text(
+                            text = fullAnnotated,
+                            fontSize = bodyFontSize,
+                            lineHeight = bodyLineHeight,
+                            color = palette.primaryText
+                        )
+                    }
                     Spacer(Modifier.height(8.dp))
                     Row(
                         modifier = Modifier
@@ -710,7 +728,7 @@ fun ClozeParagraphCard(
                                 color = palette.primaryText
                             )
                             Text(
-                                text = "共 ${paragraph.text.length} 字 · 含 ${effectiveKeywords.size} 个挖空词，轻点核对原文",
+                                text = "共 ${paragraph.text.length} 字 · 含 ${matches.size} 处挖空词，轻点核对原文",
                                 fontSize = 11.5.sp,
                                 color = palette.secondaryText
                             )
@@ -824,47 +842,57 @@ fun MiniPlayerBar(
                 }
             }
 
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(4.dp))
 
             Box(
                 modifier = Modifier
-                    .size(34.dp)
+                    .size(42.dp)
                     .clip(CircleShape)
-                    .background(palette.accent)
                     .clickable(onClick = onTogglePlayPause),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(
-                    imageVector = if (audioState.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                    contentDescription = "播放/暂停",
-                    tint = Color.White,
-                    modifier = Modifier.size(18.dp)
-                )
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .background(palette.accent),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = if (audioState.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                        contentDescription = "播放/暂停",
+                        tint = Color.White,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
             }
-
-            Spacer(Modifier.width(8.dp))
 
             Box(
                 modifier = Modifier
-                    .size(30.dp)
+                    .size(40.dp)
                     .clip(CircleShape)
-                    .background(palette.elevatedSurface)
                     .clickable(onClick = onNext),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(
-                    imageVector = Icons.Filled.SkipNext,
-                    contentDescription = "下一问",
-                    tint = palette.primaryText,
-                    modifier = Modifier.size(16.dp)
-                )
+                Box(
+                    modifier = Modifier
+                        .size(30.dp)
+                        .clip(CircleShape)
+                        .background(palette.elevatedSurface),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.SkipNext,
+                        contentDescription = "下一问",
+                        tint = palette.primaryText,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
             }
-
-            Spacer(Modifier.width(6.dp))
 
             Box(
                 modifier = Modifier
-                    .size(26.dp)
+                    .size(38.dp)
                     .clip(CircleShape)
                     .clickable(onClick = onStop),
                 contentAlignment = Alignment.Center
@@ -873,7 +901,7 @@ fun MiniPlayerBar(
                     imageVector = Icons.Filled.Close,
                     contentDescription = "关闭",
                     tint = palette.secondaryText,
-                    modifier = Modifier.size(15.dp)
+                    modifier = Modifier.size(16.dp)
                 )
             }
         }

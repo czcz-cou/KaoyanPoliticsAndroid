@@ -138,6 +138,7 @@ fun BookshelfScreen(
                 ratio = store.overallProgressRatio(studyState),
                 unit = "小问",
                 gradient = listOf(Color(0xFF9C1F27), Color(0xFFC63A32)),
+                accentColor = palette.bookMd16Accent,
                 onClick = { onOpenBook(StudyBook.MD16) }
             )
         }
@@ -155,6 +156,7 @@ fun BookshelfScreen(
                 ratio = xiao4Store.overallProgressRatio(xiao4State),
                 unit = "小问",
                 gradient = listOf(Color(0xFF1B6B50), Color(0xFF2A8C68)),
+                accentColor = palette.bookXiao4Accent,
                 onClick = { onOpenBook(StudyBook.XIAO4) }
             )
         }
@@ -172,6 +174,7 @@ fun BookshelfScreen(
                 ratio = handbookStore.overallProgressRatio(handbookState),
                 unit = "考点",
                 gradient = listOf(Color(0xFF1E517B), Color(0xFF2E74A6)),
+                accentColor = palette.bookHandbookAccent,
                 onClick = { onOpenBook(StudyBook.HANDBOOK) }
             )
         }
@@ -189,6 +192,7 @@ fun BookshelfScreen(
                 ratio = xiFocusStore.overallProgressRatio(xiState),
                 unit = "专题",
                 gradient = listOf(Color(0xFF8A3B12), Color(0xFFC05621)),
+                accentColor = palette.bookXiFocusAccent,
                 onClick = { onOpenBook(StudyBook.XI_FOCUS) }
             )
         }
@@ -207,10 +211,11 @@ private fun BookshelfBookCard(
     ratio: Float,
     unit: String,
     gradient: List<Color>,
+    accentColor: Color,
     onClick: () -> Unit
 ) {
     val palette = LocalAppPalette.current
-    val primaryColor = gradient.first()
+    val primaryColor = accentColor
 
     EditorialCard(cornerRadius = 17.dp, padding = 14.dp, onClick = onClick) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -276,7 +281,7 @@ private fun BookshelfBookCard(
                                 color = primaryColor,
                                 modifier = Modifier
                                     .clip(CircleShape)
-                                    .background(primaryColor.copy(alpha = 0.11f))
+                                    .background(primaryColor.copy(alpha = if (palette.isDark) 0.18f else 0.11f))
                                     .padding(horizontal = 8.dp, vertical = 2.5.dp)
                             )
                         }

@@ -102,7 +102,7 @@ fun Xiao4ListScreen(
     val masteredCount = xiao4Store.countByMastery(MasteryLevel.MASTERED, state)
     val totalSubCount = xiao4Store.repository.allSubItems.size
     val overallPercent = (xiao4Store.overallProgressRatio(state) * 100f).roundToInt()
-    val emerald = Color(0xFF1B6B50)
+    val emerald = palette.emerald
 
     LazyColumn(
         modifier = Modifier
@@ -181,7 +181,7 @@ fun Xiao4ListScreen(
                         color = emerald,
                         modifier = Modifier
                             .clip(CircleShape)
-                            .background(emerald.copy(alpha = 0.12f))
+                            .background(palette.emeraldSoft)
                             .padding(horizontal = 11.dp, vertical = 5.dp)
                     )
                 }
@@ -417,7 +417,7 @@ private fun Xiao4QuestionCardItem(
                             text = "(${sq.index})",
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
-                            color = question.setCategory.badgeColor,
+                            color = if (palette.isDark) palette.emerald else question.setCategory.badgeColor,
                             modifier = Modifier.width(24.dp)
                         )
                         Text(
@@ -443,14 +443,14 @@ private fun Xiao4QuestionCardItem(
                             modifier = Modifier
                                 .size(6.dp)
                                 .clip(CircleShape)
-                                .background(prog.mastery.tintColor)
+                                .background(prog.mastery.displayColor(palette.isDark))
                         )
                         Spacer(Modifier.width(4.dp))
                         Text(
                             text = prog.mastery.title,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = prog.mastery.tintColor
+                            color = prog.mastery.displayColor(palette.isDark)
                         )
                     }
                 }

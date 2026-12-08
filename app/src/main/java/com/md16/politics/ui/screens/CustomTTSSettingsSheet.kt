@@ -91,8 +91,8 @@ fun CustomTTSSettingsSheet(
         "亚历克斯(男)" to "FunAudioLLM/CosyVoice2-0.5B:alex"
     )
 
-    fun refreshCacheStats() {
-        val (cnt, bytes) = audioManager.customClient.cacheStats()
+    suspend fun refreshCacheStats() {
+        val (cnt, bytes) = audioManager.customClient.cacheStatsAsync()
         cacheCount = cnt
         cacheBytes = bytes
     }
@@ -357,7 +357,7 @@ fun CustomTTSSettingsSheet(
                     Text(
                         text = statusMessage!!,
                         fontSize = 12.sp,
-                        color = if (isErrorStatus) Color(0xFFD94141) else Color(0xFF2E8B57),
+                        color = if (isErrorStatus) palette.danger else palette.success,
                         lineHeight = 17.sp
                     )
                 }
@@ -389,19 +389,21 @@ fun CustomTTSSettingsSheet(
                     Row(
                         modifier = Modifier
                             .clip(CircleShape)
-                            .background(Color(0xFFD94141).copy(alpha = 0.1f))
+                            .background(palette.danger.copy(alpha = 0.12f))
                             .clickable {
-                                audioManager.customClient.clearCache()
-                                refreshCacheStats()
-                                statusMessage = "已清空本地在线语音缓存。"
-                                isErrorStatus = false
+                                scope.launch {
+                                    audioManager.customClient.clearCacheAsync()
+                                    refreshCacheStats()
+                                    statusMessage = "已清空本地在线语音缓存。"
+                                    isErrorStatus = false
+                                }
                             }
                             .padding(horizontal = 12.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(Icons.Filled.DeleteOutline, contentDescription = null, tint = Color(0xFFD94141), modifier = Modifier.size(15.dp))
+                        Icon(Icons.Filled.DeleteOutline, contentDescription = null, tint = palette.danger, modifier = Modifier.size(15.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("清空语音缓存", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFFD94141))
+                        Text("清空语音缓存", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = palette.danger)
                     }
                 }
             }

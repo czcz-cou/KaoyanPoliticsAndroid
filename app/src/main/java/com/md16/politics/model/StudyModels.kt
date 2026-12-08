@@ -23,6 +23,25 @@ enum class MasteryLevel(
 
     val tintColor: Color get() = Color(tintColorHex)
 
+    val progressWeight: Double
+        get() = when (this) {
+            UNSTARTED -> 0.0
+            LEARNING -> 0.30
+            FAMILIAR -> 0.65
+            MASTERED -> 1.0
+        }
+
+    fun displayColor(isDark: Boolean): Color = if (!isDark) {
+        tintColor
+    } else {
+        when (this) {
+            UNSTARTED -> Color(0xFFA0A4AE)
+            LEARNING -> Color(0xFFFF7070)
+            FAMILIAR -> Color(0xFFF3B04A)
+            MASTERED -> Color(0xFF4ECB82)
+        }
+    }
+
     companion object {
         val selectableLevels: List<MasteryLevel> = listOf(LEARNING, FAMILIAR, MASTERED)
     }
@@ -233,4 +252,19 @@ data class SubjectProgressInfo(
     val mastered: Int,
     val total: Int,
     val ratio: Float
+)
+
+/**
+ * Full-app backup payload across all 4 isolated study books.
+ * Sensitive credentials (custom TTS API key) are ALWAYS stripped on export.
+ */
+@Serializable
+data class StudyBackupPayload(
+    val schemaVersion: Int = 1,
+    val exportedAtEpochMs: Long = 0L,
+    val appVersion: String = "2.6.0",
+    val md16: PersistedStudyState = PersistedStudyState(),
+    val xiao4: PersistedXiao4State = PersistedXiao4State(),
+    val handbook: PersistedHandbookState = PersistedHandbookState(),
+    val xiFocus: PersistedXiFocusState = PersistedXiFocusState()
 )

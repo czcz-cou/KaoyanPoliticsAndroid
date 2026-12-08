@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -17,11 +18,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material.icons.filled.PauseCircle
 import androidx.compose.material.icons.filled.Star
@@ -40,7 +41,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -68,13 +68,14 @@ import com.md16.politics.ui.theme.FloatingToast
 import com.md16.politics.ui.theme.LocalAppPalette
 import com.md16.politics.ui.theme.MasterySelectorDock
 import com.md16.politics.ui.theme.NoteEditorDialog
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
+import com.md16.politics.ui.theme.PersonalNoteCard
+import com.md16.politics.ui.theme.PrevNextTopicBar
+import com.md16.politics.ui.theme.rememberToastController
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ReciteDetailScreen(
-    topic: QuestionTopic,
+    initialTopic: QuestionTopic,
     initialSubIndex: Int,
     store: StudyStore,
     audioManager: AudioPlaybackManager,
@@ -82,12 +83,14 @@ fun ReciteDetailScreen(
 ) {
     val palette = LocalAppPalette.current
     val haptics = LocalHapticFeedback.current
-    val scope = rememberCoroutineScope()
+    val toast = rememberToastController()
+    val listState = rememberLazyListState()
 
     val studyState by store.state.collectAsState()
     val audioState by audioManager.uiState.collectAsState()
 
-    var selectedSubIndex by remember(topic.id) { mutableIntStateOf(initialSubIndex) }
+    var currentTopic by remember(initialTopic.id) { mutableStateOf(initialTopic) }
+    var selectedSubIndex by remember(initialTopic.id, initialSubIndex) { mutableIntStateOf(initialSubIndex) }
     var reciteMode by remember { mutableStateOf(ReciteMode.CLOZE) }
     var isMindMapExpanded by remember { mutableStateOf(studyState.settings.autoExpandMindMap) }
     var revealSignal by remember { mutableIntStateOf(0) }
@@ -95,32 +98,30 @@ fun ReciteDetailScreen(
     var showNoteDialog by remember { mutableStateOf(false) }
     var noteDraft by remember { mutableStateOf("") }
     var clozeEditorTarget by remember { mutableStateOf<ClozeEditorTarget?>(null) }
-    var toastMessage by remember { mutableStateOf<String?>(null) }
 
-    val activeSub = topic.subQuestions.firstOrNull { it.index == selectedSubIndex }
-        ?: topic.subQuestions.first()
+    val activeSub = currentTopic.subQuestions.firstOrNull { it.index == selectedSubIndex }
+        ?: currentTopic.subQuestions.firstOrNull()
+        ?: return
     val currentProgress = store.progress(activeSub.id, studyState)
     val isSpeakingThis = audioState.currentSubQuestion?.id == activeSub.id && (audioState.isPlaying || audioState.isPaused)
-
-    fun showToast(msg: String) {
-        toastMessage = msg
-        scope.launch {
-            delay(1800)
-            if (toastMessage == msg) toastMessage = null
-        }
-    }
 
     LaunchedEffect(activeSub.id) {
         store.markVisited(activeSub.id)
     }
 
+    LaunchedEffect(currentTopic.id, selectedSubIndex) {
+        listState.scrollToItem(0)
+    }
+
     Scaffold(
         containerColor = palette.background,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
             TopAppBar(
+                windowInsets = WindowInsets(0, 0, 0, 0),
                 title = {
                     Text(
-                        text = "第 ${topic.id} 题",
+                        text = "第 ${currentTopic.id} 题",
                         fontWeight = FontWeight.Bold,
                         fontSize = 17.sp,
                         color = palette.primaryText
@@ -157,7 +158,7 @@ fun ReciteDetailScreen(
                     IconButton(onClick = {
                         haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         val saved = store.toggleBookmark(activeSub.id)
-                        showToast(if (saved) "已加入收藏夹" else "已取消收藏")
+                        toast.show(if (saved) "已加入收藏夹" else "已取消收藏")
                     }) {
                         Icon(
                             imageVector = if (currentProgress.isBookmarked) Icons.Filled.Star else Icons.Filled.StarBorder,
@@ -174,7 +175,7 @@ fun ReciteDetailScreen(
                 currentMastery = currentProgress.mastery,
                 onSelect = { level ->
                     val next = store.toggleMastery(activeSub.id, level)
-                    showToast(if (next == MasteryLevel.UNSTARTED) "已取消掌握标记" else "已标记为「${next.title}」")
+                    toast.show(if (next == MasteryLevel.UNSTARTED) "已取消掌握标记" else "已标记为「${next.title}」")
                 }
             )
         }
@@ -185,6 +186,7 @@ fun ReciteDetailScreen(
                 .padding(innerPadding)
         ) {
             LazyColumn(
+                state = listState,
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -197,10 +199,10 @@ fun ReciteDetailScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             CapsuleBadge(
-                                text = topic.subjectCategory.shortName,
-                                backgroundColor = topic.subjectCategory.badgeColor
+                                text = currentTopic.subjectCategory.shortName,
+                                backgroundColor = currentTopic.subjectCategory.badgeColor
                             )
-                            topic.tags.take(3).forEach { tag ->
+                            currentTopic.tags.take(3).forEach { tag ->
                                 Text(
                                     text = "#$tag",
                                     fontSize = 11.sp,
@@ -214,7 +216,7 @@ fun ReciteDetailScreen(
                         }
                         Spacer(Modifier.height(8.dp))
                         Text(
-                            text = "第 ${topic.id} 题  ${topic.title}",
+                            text = "第 ${currentTopic.id} 题  ${currentTopic.title}",
                             fontSize = 16.sp,
                             fontWeight = FontWeight.Bold,
                             color = palette.primaryText,
@@ -229,7 +231,7 @@ fun ReciteDetailScreen(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        topic.subQuestions.forEach { sq ->
+                        currentTopic.subQuestions.forEach { sq ->
                             val isSelected = sq.index == selectedSubIndex
                             val prog = store.progress(sq.id, studyState)
                             val shape = RoundedCornerShape(12.dp)
@@ -250,7 +252,9 @@ fun ReciteDetailScreen(
                                     modifier = Modifier
                                         .size(8.dp)
                                         .clip(CircleShape)
-                                        .background(if (isSelected) Color.White else prog.mastery.tintColor)
+                                        .background(
+                                            if (isSelected) Color.White else prog.mastery.displayColor(palette.isDark)
+                                        )
                                 )
                                 Spacer(Modifier.width(7.dp))
                                 Column {
@@ -380,51 +384,43 @@ fun ReciteDetailScreen(
 
                 // Personal note card
                 item {
-                    EditorialCard(
-                        cornerRadius = 15.dp,
-                        padding = 14.dp,
+                    PersonalNoteCard(
+                        note = currentProgress.personalNote,
+                        placeholder = "记录自己的谐音口诀、答题模板或易错词…",
                         onClick = {
                             noteDraft = currentProgress.personalNote
                             showNoteDialog = true
                         }
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.EditNote,
-                                contentDescription = null,
-                                tint = palette.gold,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(Modifier.width(5.dp))
-                            Text(
-                                text = "我的助记口诀 / 批注",
-                                fontSize = 12.5.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = palette.gold
-                            )
-                            Spacer(Modifier.weight(1f))
-                            Text(
-                                text = if (currentProgress.personalNote.isEmpty()) "点击添加" else "编辑",
-                                fontSize = 12.sp,
-                                color = palette.secondaryText
-                            )
+                    )
+                }
+
+                // Prev / Next topic bar
+                item {
+                    val prev = store.repository.previousTopic(currentTopic.id)
+                    val next = store.repository.nextTopic(currentTopic.id)
+                    PrevNextTopicBar(
+                        prevLabel = "上一大题",
+                        prevTitle = prev?.let { "第 ${it.id} 题 · ${it.shortTitle}" },
+                        onPrevClick = prev?.let { target ->
+                            {
+                                currentTopic = target
+                                selectedSubIndex = target.subQuestions.firstOrNull()?.index ?: 1
+                            }
+                        },
+                        nextLabel = "下一大题",
+                        nextTitle = next?.let { "第 ${it.id} 题 · ${it.shortTitle}" },
+                        onNextClick = next?.let { target ->
+                            {
+                                currentTopic = target
+                                selectedSubIndex = target.subQuestions.firstOrNull()?.index ?: 1
+                            }
                         }
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            text = currentProgress.personalNote.ifEmpty { "记录自己的谐音口诀、答题模板或易错词…" },
-                            fontSize = if (currentProgress.personalNote.isEmpty()) 12.5.sp else 14.sp,
-                            color = if (currentProgress.personalNote.isEmpty()) palette.secondaryText.copy(alpha = 0.8f) else palette.primaryText,
-                            lineHeight = 20.sp
-                        )
-                    }
+                    )
                 }
             }
 
             FloatingToast(
-                message = toastMessage,
+                message = toast.message,
                 modifier = Modifier.align(Alignment.TopCenter)
             )
         }
@@ -452,11 +448,11 @@ fun ReciteDetailScreen(
             store = store,
             onSave = { newKws ->
                 store.setCustomClozeKeywords(activeEditor.key, newKws)
-                showToast("已保存本段挖空（${newKws.size} 个词）")
+                toast.show("已保存本段挖空（${newKws.size} 个词）")
             },
             onResetDefault = {
                 store.resetCustomCloze(activeEditor.key)
-                showToast("已恢复本段默认挖空")
+                toast.show("已恢复本段默认挖空")
             },
             onDismiss = { clozeEditorTarget = null }
         )

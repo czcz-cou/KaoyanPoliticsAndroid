@@ -12,25 +12,26 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
-import kotlinx.serialization.json.Json
 import java.io.File
 
 /**
  * Strictly isolated mastery, bookmark & custom-cloze store for 《肖四主观题》.
  */
 class Xiao4Store(
-    context: Context,
+    private val stateFile: File,
     val repository: Xiao4Repository
 ) {
-    private val json = Json {
-        ignoreUnknownKeys = true
-        prettyPrint = true
-        encodeDefaults = true
-    }
-    private val stateFile = File(context.filesDir, "xiao4_study_state_v1.json")
+    constructor(context: Context, repository: Xiao4Repository) : this(
+        stateFile = File(context.filesDir, "xiao4_study_state_v1.json"),
+        repository = repository
+    )
 
-    private val _state = MutableStateFlow(loadState())
+    private val _state = MutableStateFlow(
+        PersistenceIO.loadWithBackup(stateFile, PersistedXiao4State.serializer()) { PersistedXiao4State() }
+    )
     val state: StateFlow<PersistedXiao4State> = _state.asStateFlow()
+
+    val currentState: PersistedXiao4State get() = _state.value
 
     fun progress(subQuestionId: String, snapshot: PersistedXiao4State = _state.value): SubQuestionProgress =
         snapshot.progressById[subQuestionId] ?: SubQuestionProgress(subQuestionId = subQuestionId)
@@ -76,7 +77,7 @@ class Xiao4Store(
     fun markVisited(subQuestionId: String) {
         if (_state.value.lastStudiedSubQuestionId == subQuestionId) return
         _state.update { it.copy(lastStudiedSubQuestionId = subQuestionId) }
-        persist()
+        persist(debounceMs = 250L)
     }
 
     fun hasCustomCloze(key: String, snapshot: PersistedXiao4State = _state.value): Boolean =
@@ -116,6 +117,15 @@ class Xiao4Store(
         persist()
     }
 
+    fun applyRestoredState(restored: PersistedXiao4State) {
+        _state.value = restored
+        persist()
+    }
+
+    fun flushPendingSave() {
+        PersistenceIO.flush(stateFile)
+    }
+
     companion object {
         fun clozeKey(subQuestionId: String, paragraphIndex: Int): String = "${subQuestionId}::p$paragraphIndex"
     }
@@ -127,61 +137,34 @@ class Xiao4Store(
         repository.allSubItems.count { progress(it.subQuestion.id, snapshot).mastery == level }
 
     fun overallProgressRatio(snapshot: PersistedXiao4State = _state.value): Float {
-        val total = maxOf(1, repository.allSubItems.size)
-        val mastered = countByMastery(MasteryLevel.MASTERED, snapshot)
-        val familiar = countByMastery(MasteryLevel.FAMILIAR, snapshot)
-        val learning = countByMastery(MasteryLevel.LEARNING, snapshot)
-        val weighted = mastered + familiar * 0.6 + learning * 0.25
-        return (weighted / total).toFloat().coerceIn(0f, 1f)
+        val items = repository.allSubItems
+        if (items.isEmpty()) return 0f
+        val weighted = items.sumOf { progress(it.subQuestion.id, snapshot).mastery.progressWeight }
+        return (weighted / items.size).toFloat().coerceIn(0f, 1f)
     }
 
     fun setProgress(set: Xiao4Set, snapshot: PersistedXiao4State = _state.value): SubjectProgressInfo {
         val subs = repository.questionsIn(set).flatMap { it.subQuestions }
         val mastered = subs.count { progress(it.id, snapshot).mastery == MasteryLevel.MASTERED }
-        val weighted = subs.sumOf { sq ->
-            when (progress(sq.id, snapshot).mastery) {
-                MasteryLevel.UNSTARTED -> 0.0
-                MasteryLevel.LEARNING -> 0.3
-                MasteryLevel.FAMILIAR -> 0.65
-                MasteryLevel.MASTERED -> 1.0
-            }
-        }
-        val ratio = if (subs.isEmpty()) 0f else (weighted / subs.size).toFloat()
+        val weighted = subs.sumOf { sq -> progress(sq.id, snapshot).mastery.progressWeight }
+        val ratio = if (subs.isEmpty()) 0f else (weighted / subs.size).toFloat().coerceIn(0f, 1f)
         return SubjectProgressInfo(mastered = mastered, total = subs.size, ratio = ratio)
     }
 
     fun subjectProgress(subject: Xiao4Subject, snapshot: PersistedXiao4State = _state.value): SubjectProgressInfo {
         val subs = repository.questionsIn(subject).flatMap { it.subQuestions }
         val mastered = subs.count { progress(it.id, snapshot).mastery == MasteryLevel.MASTERED }
-        val weighted = subs.sumOf { sq ->
-            when (progress(sq.id, snapshot).mastery) {
-                MasteryLevel.UNSTARTED -> 0.0
-                MasteryLevel.LEARNING -> 0.3
-                MasteryLevel.FAMILIAR -> 0.65
-                MasteryLevel.MASTERED -> 1.0
-            }
-        }
-        val ratio = if (subs.isEmpty()) 0f else (weighted / subs.size).toFloat()
+        val weighted = subs.sumOf { sq -> progress(sq.id, snapshot).mastery.progressWeight }
+        val ratio = if (subs.isEmpty()) 0f else (weighted / subs.size).toFloat().coerceIn(0f, 1f)
         return SubjectProgressInfo(mastered = mastered, total = subs.size, ratio = ratio)
     }
 
-    private fun loadState(): PersistedXiao4State {
-        if (!stateFile.exists()) return PersistedXiao4State()
-        return try {
-            json.decodeFromString(PersistedXiao4State.serializer(), stateFile.readText(Charsets.UTF_8))
-        } catch (_: Exception) {
-            PersistedXiao4State()
-        }
-    }
-
-    private fun persist() {
-        try {
-            val encoded = json.encodeToString(PersistedXiao4State.serializer(), _state.value)
-            val tmp = File(stateFile.parentFile, "${stateFile.name}.tmp")
-            tmp.writeText(encoded, Charsets.UTF_8)
-            tmp.renameTo(stateFile)
-        } catch (_: Exception) {
-            // Best-effort persistence
-        }
+    private fun persist(debounceMs: Long = 0L) {
+        PersistenceIO.scheduleWrite(
+            file = stateFile,
+            serializer = PersistedXiao4State.serializer(),
+            valueProvider = { _state.value },
+            debounceMs = debounceMs
+        )
     }
 }

@@ -9,8 +9,10 @@ import com.md16.politics.model.Xiao4SubItem
 import com.md16.politics.model.Xiao4Subject
 import kotlinx.serialization.json.Json
 
-class Xiao4Repository(context: Context) {
-    private val json = Json { ignoreUnknownKeys = true }
+class Xiao4Repository(rawJson: String) {
+    constructor(context: Context) : this(
+        context.assets.open("Xiao4Data.json").bufferedReader(Charsets.UTF_8).use { it.readText() }
+    )
 
     val meta: Xiao4Meta
     val questions: List<Xiao4Question>
@@ -19,8 +21,8 @@ class Xiao4Repository(context: Context) {
     private val questionMap: Map<String, Xiao4Question>
 
     init {
-        val raw = context.assets.open("Xiao4Data.json").bufferedReader(Charsets.UTF_8).use { it.readText() }
-        val payload = json.decodeFromString(Xiao4Payload.serializer(), raw)
+        val json = Json { ignoreUnknownKeys = true }
+        val payload = json.decodeFromString(Xiao4Payload.serializer(), rawJson)
         meta = payload.meta
         questions = payload.questions
         questionMap = questions.associateBy { it.id }

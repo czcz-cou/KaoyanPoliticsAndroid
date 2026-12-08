@@ -135,40 +135,6 @@ fun HandbookListScreen(
         }
 
         item {
-            EditorialCard(cornerRadius = 15.dp, padding = 13.dp) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "决战考前必背手册",
-                            fontSize = 14.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = palette.primaryText
-                        )
-                        Spacer(Modifier.height(3.dp))
-                        Text(
-                            text = "全五科 $totalCount 个核心考点 · 熟记 $masteredCount/$totalCount",
-                            fontSize = 12.sp,
-                            color = palette.secondaryText
-                        )
-                    }
-                    Text(
-                        text = "$overallPercent%",
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = palette.accent,
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .background(palette.accentSoft)
-                            .padding(horizontal = 11.dp, vertical = 5.dp)
-                    )
-                }
-            }
-        }
-
-        item {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -202,7 +168,7 @@ fun HandbookListScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "显示 ${filteredTopics.size} 个考点",
+                    text = "熟记 $masteredCount/$totalCount · $overallPercent% · 显示 ${filteredTopics.size}",
                     fontSize = 12.sp,
                     color = palette.secondaryText
                 )

@@ -1,15 +1,15 @@
 package com.md16.politics.ui.screens
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.PauseCircle
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Scaffold
@@ -62,7 +63,6 @@ import com.md16.politics.ui.components.ClozeEditorTarget
 import com.md16.politics.ui.components.ClozeParagraphCard
 import com.md16.politics.ui.components.MindMapCard
 import com.md16.politics.ui.components.ReciteModeToolbar
-import com.md16.politics.ui.theme.CapsuleBadge
 import com.md16.politics.ui.theme.EditorialCard
 import com.md16.politics.ui.theme.FloatingToast
 import com.md16.politics.ui.theme.LocalAppPalette
@@ -188,33 +188,38 @@ fun ReciteDetailScreen(
             LazyColumn(
                 state = listState,
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                // Header card
+                // Unified Topic Hero Card (Header + Sub-question Switcher + Question Stem)
                 item {
-                    EditorialCard(cornerRadius = 16.dp, padding = 14.dp) {
+                    EditorialCard(cornerRadius = 16.dp, padding = 15.dp) {
                         Row(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(7.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            CapsuleBadge(
+                            Text(
                                 text = currentTopic.subjectCategory.shortName,
-                                backgroundColor = currentTopic.subjectCategory.badgeColor
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = palette.accent,
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(palette.accentSoft)
+                                    .padding(horizontal = 8.dp, vertical = 3.dp)
                             )
-                            currentTopic.tags.take(3).forEach { tag ->
+                            currentTopic.tags.firstOrNull()?.let { tag ->
                                 Text(
-                                    text = "#$tag",
-                                    fontSize = 11.sp,
-                                    color = palette.secondaryText,
-                                    modifier = Modifier
-                                        .clip(CircleShape)
-                                        .background(palette.elevatedSurface)
-                                        .padding(horizontal = 7.dp, vertical = 2.5.dp)
+                                    text = tag,
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = palette.secondaryText
                                 )
                             }
                         }
+
                         Spacer(Modifier.height(8.dp))
+
                         Text(
                             text = "第 ${currentTopic.id} 题  ${currentTopic.title}",
                             fontSize = 16.sp,
@@ -222,62 +227,81 @@ fun ReciteDetailScreen(
                             color = palette.primaryText,
                             lineHeight = 22.sp
                         )
-                    }
-                }
 
-                // Sub-question switcher
-                item {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        currentTopic.subQuestions.forEach { sq ->
-                            val isSelected = sq.index == selectedSubIndex
-                            val prog = store.progress(sq.id, studyState)
-                            val shape = RoundedCornerShape(12.dp)
+                        if (currentTopic.subQuestions.size > 1) {
+                            Spacer(Modifier.height(11.dp))
                             Row(
                                 modifier = Modifier
-                                    .weight(1f)
-                                    .clip(shape)
-                                    .background(if (isSelected) palette.accent else palette.surface)
-                                    .border(1.dp, if (isSelected) palette.accent else palette.border, shape)
-                                    .clickable {
-                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        selectedSubIndex = sq.index
-                                    }
-                                    .padding(horizontal = 12.dp, vertical = 9.dp),
-                                verticalAlignment = Alignment.CenterVertically
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(11.dp))
+                                    .background(palette.elevatedSurface)
+                                    .padding(3.dp),
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(8.dp)
-                                        .clip(CircleShape)
-                                        .background(
-                                            if (isSelected) Color.White else prog.mastery.displayColor(palette.isDark)
+                                currentTopic.subQuestions.forEach { sq ->
+                                    val isSelected = sq.index == selectedSubIndex
+                                    val prog = store.progress(sq.id, studyState)
+                                    Row(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clip(RoundedCornerShape(8.5.dp))
+                                            .background(if (isSelected) palette.surface else Color.Transparent)
+                                            .clickable {
+                                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                selectedSubIndex = sq.index
+                                            }
+                                            .padding(horizontal = 6.dp, vertical = 7.dp),
+                                        horizontalArrangement = Arrangement.Center,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(6.5.dp)
+                                                .clip(CircleShape)
+                                                .background(prog.mastery.displayColor(palette.isDark))
                                         )
-                                )
-                                Spacer(Modifier.width(7.dp))
-                                Column {
-                                    Text(
-                                        text = "第（${sq.index}）小问",
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = if (isSelected) Color.White else palette.primaryText
-                                    )
-                                    Text(
-                                        text = sq.mindMapTitle,
-                                        fontSize = 11.sp,
-                                        color = if (isSelected) Color.White.copy(alpha = 0.9f) else palette.secondaryText,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
+                                        Spacer(Modifier.width(5.dp))
+                                        Text(
+                                            text = "第(${sq.index})问 · ${sq.mindMapTitle}",
+                                            fontSize = 11.5.sp,
+                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                            color = if (isSelected) palette.primaryText else palette.secondaryText,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
                                 }
                             }
+                        }
+
+                        Spacer(Modifier.height(11.dp))
+                        HorizontalDivider(color = palette.border.copy(alpha = 0.65f), thickness = 0.7.dp)
+                        Spacer(Modifier.height(10.dp))
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+                            verticalAlignment = Alignment.Top
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .width(3.dp)
+                                    .fillMaxHeight()
+                                    .clip(CircleShape)
+                                    .background(palette.accent)
+                            )
+                            Spacer(Modifier.width(9.dp))
+                            Text(
+                                text = activeSub.question,
+                                fontSize = (15f * studyState.settings.fontSizeScale).sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = palette.primaryText,
+                                lineHeight = (22.5f * studyState.settings.fontSizeScale).sp
+                            )
                         }
                     }
                 }
 
-                // Mode toolbar
+                // Compact Mode toolbar
                 item {
                     ReciteModeToolbar(
                         mode = reciteMode,
@@ -285,38 +309,6 @@ fun ReciteDetailScreen(
                         onRevealAll = { revealSignal += 1 },
                         onHideAll = { hideSignal += 1 }
                     )
-                }
-
-                // Question prompt card
-                item {
-                    EditorialCard(cornerRadius = 15.dp, padding = 14.dp) {
-                        Row(verticalAlignment = Alignment.Top) {
-                            Box(
-                                modifier = Modifier
-                                    .width(4.dp)
-                                    .height(44.dp)
-                                    .clip(CircleShape)
-                                    .background(palette.accent)
-                            )
-                            Spacer(Modifier.width(10.dp))
-                            Column {
-                                Text(
-                                    text = "设问",
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = palette.accent
-                                )
-                                Spacer(Modifier.height(4.dp))
-                                Text(
-                                    text = activeSub.question,
-                                    fontSize = (15.5f * studyState.settings.fontSizeScale).sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = palette.primaryText,
-                                    lineHeight = (23f * studyState.settings.fontSizeScale).sp
-                                )
-                            }
-                        }
-                    }
                 }
 
                 // Mind map card
@@ -336,14 +328,14 @@ fun ReciteDetailScreen(
                     ) {
                         Text(
                             text = "旱区高分答案精背",
-                            fontSize = 14.sp,
+                            fontSize = 12.5.sp,
                             fontWeight = FontWeight.Bold,
-                            color = palette.primaryText
+                            color = palette.secondaryText
                         )
                         Spacer(Modifier.weight(1f))
                         Text(
                             text = "${activeSub.characterCount} 字 · ${activeSub.clozeCount} 个采分点",
-                            fontSize = 12.sp,
+                            fontSize = 11.5.sp,
                             color = palette.secondaryText
                         )
                     }

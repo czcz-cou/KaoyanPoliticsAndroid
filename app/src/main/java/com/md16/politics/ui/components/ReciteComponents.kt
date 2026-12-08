@@ -82,11 +82,29 @@ fun ReciteModeToolbar(
     val palette = LocalAppPalette.current
     val haptics = LocalHapticFeedback.current
 
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+    fun shortLabel(item: ReciteMode): String = when (item) {
+        ReciteMode.FULL -> "全文"
+        ReciteMode.CLOZE -> "挖空"
+        ReciteMode.OUTLINE -> "默背"
+    }
+
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        // Unified calm segmented control track
+        Row(
+            modifier = Modifier
+                .weight(1f)
+                .clip(RoundedCornerShape(11.dp))
+                .background(palette.elevatedSurface)
+                .padding(3.dp),
+            horizontalArrangement = Arrangement.spacedBy(3.dp)
+        ) {
             ReciteMode.entries.forEach { item ->
                 val active = mode == item
-                val shape = RoundedCornerShape(10.dp)
+                val shape = RoundedCornerShape(8.5.dp)
                 val icon = when (item) {
                     ReciteMode.FULL -> Icons.Filled.Description
                     ReciteMode.CLOZE -> Icons.Filled.VisibilityOff
@@ -96,70 +114,61 @@ fun ReciteModeToolbar(
                     modifier = Modifier
                         .weight(1f)
                         .clip(shape)
-                        .background(if (active) palette.accent else palette.surface)
-                        .border(0.8.dp, if (active) palette.accent else palette.border, shape)
+                        .background(if (active) palette.surface else Color.Transparent)
                         .clickable {
                             haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             onModeChange(item)
                         }
-                        .padding(vertical = 8.dp),
+                        .padding(vertical = 7.dp),
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(
                         imageVector = icon,
                         contentDescription = null,
-                        tint = if (active) Color.White else palette.secondaryText,
-                        modifier = Modifier.size(14.dp)
+                        tint = if (active) palette.primaryText else palette.secondaryText,
+                        modifier = Modifier.size(13.dp)
                     )
-                    Spacer(Modifier.width(4.dp))
+                    Spacer(Modifier.width(3.dp))
                     Text(
-                        text = item.title,
+                        text = shortLabel(item),
                         fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (active) Color.White else palette.secondaryText
+                        fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                        color = if (active) palette.primaryText else palette.secondaryText
                     )
                 }
             }
         }
 
         if (mode != ReciteMode.FULL) {
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                Row(
+            Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                Box(
                     modifier = Modifier
-                        .weight(1f)
                         .clip(RoundedCornerShape(9.dp))
                         .background(palette.accentSoft)
                         .clickable {
                             haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             onRevealAll()
                         }
-                        .padding(vertical = 7.dp),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Icon(Icons.Filled.Visibility, contentDescription = null, tint = palette.accent, modifier = Modifier.size(14.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("全部揭晓", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = palette.accent)
+                    Text("全显", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = palette.accent)
                 }
 
-                Row(
+                Box(
                     modifier = Modifier
-                        .weight(1f)
                         .clip(RoundedCornerShape(9.dp))
                         .background(palette.surface)
-                        .border(0.8.dp, palette.border, RoundedCornerShape(9.dp))
+                        .border(0.7.dp, palette.border.copy(alpha = 0.8f), RoundedCornerShape(9.dp))
                         .clickable {
                             haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             onHideAll()
                         }
-                        .padding(vertical = 7.dp),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Icon(Icons.Filled.VisibilityOff, contentDescription = null, tint = palette.secondaryText, modifier = Modifier.size(14.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("全部遮住", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = palette.secondaryText)
+                    Text("全遮", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = palette.secondaryText)
                 }
             }
         }
@@ -439,43 +448,47 @@ fun ClozeParagraphCard(
 
     EditorialCard(
         cornerRadius = 15.dp,
-        padding = 14.dp,
-        borderColor = if (isCurrentlySpoken) palette.accent else palette.border,
-        borderWidth = if (isCurrentlySpoken) 1.6.dp else 0.8.dp
+        padding = 15.dp,
+        borderColor = if (isCurrentlySpoken) palette.accent else null,
+        borderWidth = if (isCurrentlySpoken) 1.5.dp else 0.65.dp
     ) {
-        // Header Row
+        // Minimalist Header Row
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            if (isRedKeyPoint && !isCurrentlySpoken) {
+                Box(
+                    modifier = Modifier
+                        .size(6.dp)
+                        .clip(CircleShape)
+                        .background(keyRed)
+                )
+                Spacer(Modifier.width(5.dp))
+            }
+
             Text(
                 text = paragraph.pointLabel,
-                fontSize = 11.5.sp,
+                fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
-                color = if (isCurrentlySpoken || isRedKeyPoint) Color.White else palette.accent,
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .background(
-                        when {
-                            isCurrentlySpoken -> palette.accent
-                            isRedKeyPoint -> Color(0xFFC62828)
-                            else -> palette.accentSoft
-                        }
-                    )
-                    .padding(horizontal = 9.dp, vertical = 3.5.dp)
+                color = when {
+                    isCurrentlySpoken -> palette.accent
+                    isRedKeyPoint -> keyRed
+                    else -> palette.secondaryText
+                }
             )
 
             if (isRedKeyPoint && !isCurrentlySpoken) {
                 Spacer(Modifier.width(6.dp))
                 Text(
                     text = "必背",
-                    fontSize = 10.5.sp,
+                    fontSize = 10.sp,
                     fontWeight = FontWeight.Bold,
                     color = keyRed,
                     modifier = Modifier
                         .clip(CircleShape)
                         .background(palette.keyRedSoft)
-                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                        .padding(horizontal = 5.5.dp, vertical = 1.5.dp)
                 )
             }
 
@@ -489,7 +502,7 @@ fun ClozeParagraphCard(
                 )
                 Spacer(Modifier.width(2.dp))
                 Text(
-                    text = "正在朗读",
+                    text = "朗读中",
                     fontSize = 11.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = palette.accent
@@ -501,13 +514,13 @@ fun ClozeParagraphCard(
             if (mode == ReciteMode.CLOZE && matches.isNotEmpty()) {
                 val allRevealed = revealedIndices.size >= matches.size
                 Text(
-                    text = if (allRevealed) "重新遮住" else "揭晓(${revealedIndices.size}/${matches.size})",
+                    text = if (allRevealed) "遮住" else "${revealedIndices.size}/${matches.size}",
                     fontSize = 11.sp,
                     fontWeight = FontWeight.SemiBold,
-                    color = palette.secondaryText,
+                    color = if (allRevealed) palette.accent else palette.secondaryText,
                     modifier = Modifier
                         .clip(CircleShape)
-                        .background(palette.elevatedSurface)
+                        .background(if (allRevealed) palette.accentSoft else palette.elevatedSurface.copy(alpha = 0.85f))
                         .clickable {
                             haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             revealedIndices = if (allRevealed) {
@@ -525,7 +538,7 @@ fun ClozeParagraphCard(
                 Row(
                     modifier = Modifier
                         .clip(CircleShape)
-                        .background(if (isCustomizedCloze) palette.goldSoft else palette.accentSoft)
+                        .background(if (isCustomizedCloze) palette.goldSoft else palette.elevatedSurface.copy(alpha = 0.75f))
                         .clickable(onClick = onEditCloze)
                         .padding(horizontal = 8.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically
@@ -533,15 +546,15 @@ fun ClozeParagraphCard(
                     Icon(
                         imageVector = Icons.Filled.BorderColor,
                         contentDescription = "自定义挖空",
-                        tint = if (isCustomizedCloze) palette.gold else palette.accent,
-                        modifier = Modifier.size(12.dp)
+                        tint = if (isCustomizedCloze) palette.gold else palette.secondaryText,
+                        modifier = Modifier.size(11.dp)
                     )
                     Spacer(Modifier.width(3.dp))
                     Text(
-                        text = if (isCustomizedCloze) "已自定义" else "设挖空",
+                        text = if (isCustomizedCloze) "已自定义" else "挖空",
                         fontSize = 11.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = if (isCustomizedCloze) palette.gold else palette.accent
+                        color = if (isCustomizedCloze) palette.gold else palette.secondaryText
                     )
                 }
             }
@@ -552,7 +565,7 @@ fun ClozeParagraphCard(
                     modifier = Modifier
                         .size(28.dp)
                         .clip(CircleShape)
-                        .background(if (isCurrentlySpoken) palette.accentSoft else palette.elevatedSurface)
+                        .background(if (isCurrentlySpoken) palette.accentSoft else palette.elevatedSurface.copy(alpha = 0.8f))
                         .clickable(onClick = onSpeakParagraph),
                     contentAlignment = Alignment.Center
                 ) {
@@ -640,33 +653,25 @@ fun ClozeParagraphCard(
                     fontSize = bodyFontSize,
                     lineHeight = (29f * fontSizeScale).sp
                 )
-                Spacer(Modifier.height(6.dp))
-                if (matches.isEmpty()) {
-                    if (onEditCloze != null) {
-                        Row(
-                            modifier = Modifier
-                                .clip(CircleShape)
-                                .background(palette.accentSoft)
-                                .clickable(onClick = onEditCloze)
-                                .padding(horizontal = 10.dp, vertical = 5.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(Icons.Filled.BorderColor, contentDescription = null, tint = palette.accent, modifier = Modifier.size(12.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text(
-                                text = "本段尚未设置挖空 · 点此自行划选挖空词",
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = palette.accent
-                            )
-                        }
+                if (matches.isEmpty() && onEditCloze != null) {
+                    Spacer(Modifier.height(8.dp))
+                    Row(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(palette.accentSoft)
+                            .clickable(onClick = onEditCloze)
+                            .padding(horizontal = 10.dp, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Filled.BorderColor, contentDescription = null, tint = palette.accent, modifier = Modifier.size(12.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            text = "本段未设挖空 · 点此自行划选",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = palette.accent
+                        )
                     }
-                } else {
-                    Text(
-                        text = "轻点任意遮罩词块即可单独显隐，点击右上角「设挖空」可自由修改",
-                        fontSize = 11.sp,
-                        color = palette.secondaryText.copy(alpha = 0.8f)
-                    )
                 }
             }
 

@@ -65,11 +65,20 @@ data class Xiao4SubQuestion(
     val question: String,
     val outlineTitle: String = "",
     val outlinePoints: List<String> = emptyList(),
+    val outlineClozeKeywords: List<List<String>> = emptyList(),
     val answerNote: String = "",
     val paragraphs: List<AnswerParagraph> = emptyList()
 ) {
+    val outlineParagraphs: List<AnswerParagraph>
+        get() = outlinePoints.mapIndexed { idx, text ->
+            val kws = outlineClozeKeywords.getOrNull(idx).orEmpty()
+            AnswerParagraph(pointLabel = "提纲 ${idx + 1}", text = text, clozeKeywords = kws)
+        }
+
     val characterCount: Int get() = paragraphs.sumOf { it.text.length }
+    val outlineCharacterCount: Int get() = outlinePoints.sumOf { it.length }
     val clozeCount: Int get() = paragraphs.sumOf { it.clozeKeywords.size }
+    val outlineClozeCount: Int get() = outlineClozeKeywords.sumOf { it.size }
 }
 
 @Serializable
@@ -85,6 +94,7 @@ data class Xiao4Question(
     val subjectCategory: Xiao4Subject get() = Xiao4Subject.fromRaw(subject)
     val shortCode: String get() = "${setCategory.badgeText} · 第${questionNumber}题"
     val totalClozeCount: Int get() = subQuestions.sumOf { it.clozeCount }
+    val totalOutlineClozeCount: Int get() = subQuestions.sumOf { it.outlineClozeCount }
 }
 
 data class Xiao4SubItem(

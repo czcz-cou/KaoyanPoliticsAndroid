@@ -25,10 +25,8 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.CheckBox
 import androidx.compose.material.icons.filled.CheckBoxOutlineBlank
-import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -52,7 +50,6 @@ import com.md16.politics.model.MasteryLevel
 import com.md16.politics.model.Xiao4Question
 import com.md16.politics.model.Xiao4Set
 import com.md16.politics.model.Xiao4Subject
-import com.md16.politics.ui.theme.CapsuleBadge
 import com.md16.politics.ui.theme.EditorialCard
 import com.md16.politics.ui.theme.LocalAppPalette
 import kotlin.math.roundToInt
@@ -114,7 +111,7 @@ fun Xiao4ListScreen(
             top = 12.dp,
             bottom = if (hasMiniPlayer) 92.dp else 24.dp
         ),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        verticalArrangement = Arrangement.spacedBy(11.dp)
     ) {
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -141,75 +138,41 @@ fun Xiao4ListScreen(
             SearchField(
                 value = searchText,
                 onValueChange = { searchText = it },
-                placeholder = "搜 4 套卷 20 道分析题设问、提纲或答案…"
+                placeholder = "搜 4 套卷设问、附录提纲或答案…"
             )
         }
 
-        item {
-            EditorialCard(cornerRadius = 15.dp, padding = 13.dp) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = Icons.Filled.Description,
-                                contentDescription = null,
-                                tint = emerald,
-                                modifier = Modifier.size(15.dp)
-                            )
-                            Spacer(Modifier.width(5.dp))
-                            Text(
-                                text = "2027 终极预测 4 套卷 · 主观题",
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = palette.primaryText
-                            )
-                        }
-                        Spacer(Modifier.height(3.dp))
-                        Text(
-                            text = "4 套卷 · 20 大题 · $totalSubCount 小问（含附录提纲） · 熟记 $masteredCount/$totalSubCount",
-                            fontSize = 11.5.sp,
-                            color = palette.secondaryText
-                        )
-                    }
-                    Text(
-                        text = "$overallPercent%",
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = emerald,
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .background(palette.emeraldSoft)
-                            .padding(horizontal = 11.dp, vertical = 5.dp)
-                    )
-                }
-            }
-        }
-
-        // Set filter chips
+        // Clean Segmented Set Switcher (All / Set 1-4)
         item {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    .clip(RoundedCornerShape(11.dp))
+                    .background(palette.elevatedSurface)
+                    .padding(3.dp),
+                horizontalArrangement = Arrangement.spacedBy(3.dp)
             ) {
-                FilterChipPill(
-                    title = "全部套卷 (${xiao4Store.repository.questions.size})",
-                    selected = selectedSet == null,
-                    tint = palette.accent,
-                    onClick = { selectedSet = null }
-                )
-                Xiao4Set.entries.forEach { s ->
-                    val count = xiao4Store.repository.questionsIn(s).size
-                    FilterChipPill(
-                        title = "${s.shortName} ($count)",
-                        selected = selectedSet == s,
-                        tint = s.badgeColor,
-                        onClick = { selectedSet = if (selectedSet == s) null else s }
-                    )
+                val entries: List<Pair<String, Xiao4Set?>> = listOf("全部" to null) + Xiao4Set.entries.map { it.badgeText to it }
+                entries.forEach { (label, setValue) ->
+                    val active = selectedSet == setValue
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(8.5.dp))
+                            .background(if (active) palette.surface else Color.Transparent)
+                            .clickable {
+                                selectedSet = if (setValue != null && selectedSet == setValue) null else setValue
+                            }
+                            .padding(vertical = 7.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = label,
+                            fontSize = 12.sp,
+                            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                            color = if (active) palette.primaryText else palette.secondaryText
+                        )
+                    }
                 }
             }
         }
@@ -225,7 +188,7 @@ fun Xiao4ListScreen(
                 FilterChipPill(
                     title = "全部科目",
                     selected = selectedSubject == null,
-                    tint = palette.secondaryText,
+                    tint = Color(0xFF1B6B50),
                     onClick = { selectedSubject = null }
                 )
                 Xiao4Subject.entries.forEach { sub ->
@@ -239,13 +202,14 @@ fun Xiao4ListScreen(
             }
         }
 
+        // Single-line compact progress & filter row
         item {
             Row(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "显示 ${filteredQuestions.size} 道分析题",
+                    text = "熟记 $masteredCount/$totalSubCount · $overallPercent% · 显示 ${filteredQuestions.size} 题",
                     fontSize = 12.sp,
                     color = palette.secondaryText
                 )
@@ -260,7 +224,7 @@ fun Xiao4ListScreen(
                     Icon(
                         imageVector = if (onlyUnmastered) Icons.Filled.CheckBox else Icons.Filled.CheckBoxOutlineBlank,
                         contentDescription = null,
-                        tint = if (onlyUnmastered) palette.accent else palette.secondaryText,
+                        tint = if (onlyUnmastered) emerald else palette.secondaryText,
                         modifier = Modifier.size(16.dp)
                     )
                     Spacer(Modifier.width(3.dp))
@@ -268,7 +232,7 @@ fun Xiao4ListScreen(
                         text = "仅看未熟记",
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = if (onlyUnmastered) palette.accent else palette.secondaryText
+                        color = if (onlyUnmastered) emerald else palette.secondaryText
                     )
                 }
             }
@@ -325,19 +289,19 @@ private fun Xiao4QuestionCardItem(
 ) {
     val palette = LocalAppPalette.current
 
-    EditorialCard(cornerRadius = 16.dp, padding = 13.dp) {
+    EditorialCard(cornerRadius = 15.dp, padding = 14.dp) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable { onOpenSub(1) },
-                verticalAlignment = Alignment.Top
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(
                     modifier = Modifier
-                        .width(42.dp)
-                        .height(44.dp)
-                        .clip(RoundedCornerShape(11.dp))
+                        .width(40.dp)
+                        .height(42.dp)
+                        .clip(RoundedCornerShape(10.dp))
                         .background(question.setCategory.badgeColor),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center
@@ -350,37 +314,21 @@ private fun Xiao4QuestionCardItem(
                     )
                     Text(
                         text = "${question.questionNumber}",
-                        fontSize = 16.sp,
+                        fontSize = 15.5.sp,
                         fontWeight = FontWeight.ExtraBold,
                         color = Color.White
                     )
                 }
 
-                Spacer(Modifier.width(12.dp))
+                Spacer(Modifier.width(11.dp))
 
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        CapsuleBadge(
-                            text = question.subjectCategory.chipTitle,
-                            backgroundColor = question.subjectCategory.badgeColor
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Text(
-                            text = question.setCategory.shortName,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = palette.secondaryText
-                        )
-                        Spacer(Modifier.weight(1f))
-                        Text(
-                            text = "${question.totalClozeCount} 挖空词",
-                            fontSize = 11.sp,
-                            color = palette.secondaryText
-                        )
-                    }
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text(
+                        text = question.subjectCategory.chipTitle,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = question.subjectCategory.badgeColor
+                    )
 
                     Text(
                         text = question.title,
@@ -391,34 +339,34 @@ private fun Xiao4QuestionCardItem(
                     )
                 }
 
+                Spacer(Modifier.width(4.dp))
+
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                     contentDescription = null,
-                    tint = palette.secondaryText.copy(alpha = 0.6f),
-                    modifier = Modifier.padding(top = 12.dp).size(18.dp)
+                    tint = palette.secondaryText.copy(alpha = 0.5f),
+                    modifier = Modifier.size(18.dp)
                 )
             }
 
-            HorizontalDivider(color = palette.border.copy(alpha = 0.75f), thickness = 0.7.dp)
-
-            Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 question.subQuestions.forEach { sq ->
                     val prog = store.progress(sq.id, snapshot)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(9.dp))
-                            .background(palette.elevatedSurface.copy(alpha = 0.65f))
+                            .background(palette.elevatedSurface.copy(alpha = 0.6f))
                             .clickable { onOpenSub(sq.index) }
-                            .padding(horizontal = 10.dp, vertical = 7.dp),
+                            .padding(horizontal = 10.dp, vertical = 7.5.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
                             text = "(${sq.index})",
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
-                            color = if (palette.isDark) palette.emerald else question.setCategory.badgeColor,
-                            modifier = Modifier.width(24.dp)
+                            color = palette.emerald,
+                            modifier = Modifier.width(22.dp)
                         )
                         Text(
                             text = sq.outlineTitle.ifEmpty { sq.question },

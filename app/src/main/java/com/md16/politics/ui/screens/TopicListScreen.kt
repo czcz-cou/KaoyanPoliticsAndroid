@@ -173,8 +173,10 @@ fun TopicListScreen(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                val mastered = store.countByMastery(MasteryLevel.MASTERED, state)
+                val pct = (store.overallProgressRatio(state) * 100f).roundToInt()
                 Text(
-                    text = "共显示 ${filteredTopics.size} 道大题 · ${filteredTopics.sumOf { it.subQuestions.size }} 小问",
+                    text = "熟记 $mastered/${store.repository.allSubQuestions.size} · $pct% · 显示 ${filteredTopics.size} 题",
                     fontSize = 12.sp,
                     color = palette.secondaryText
                 )
@@ -454,15 +456,15 @@ fun FilterChipPill(
         modifier = Modifier
             .clip(CircleShape)
             .background(if (selected) tint else palette.surface)
-            .border(0.9.dp, if (selected) tint else palette.border, CircleShape)
+            .border(0.7.dp, if (selected) tint else palette.border.copy(alpha = 0.75f), CircleShape)
             .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 7.dp)
+            .padding(horizontal = 11.dp, vertical = 6.dp)
     ) {
         Text(
             text = title,
             fontSize = 12.sp,
-            fontWeight = FontWeight.Bold,
-            color = if (selected) Color.White else palette.primaryText
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            color = if (selected) Color.White else palette.secondaryText
         )
     }
 }

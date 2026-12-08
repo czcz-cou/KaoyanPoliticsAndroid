@@ -128,6 +128,7 @@ class Xiao4Store(
 
     companion object {
         fun clozeKey(subQuestionId: String, paragraphIndex: Int): String = "${subQuestionId}::p$paragraphIndex"
+        fun outlineClozeKey(subQuestionId: String, pointIndex: Int): String = "${subQuestionId}::o$pointIndex"
     }
 
     fun bookmarkedItems(snapshot: PersistedXiao4State = _state.value): List<Xiao4SubItem> =

@@ -1,5 +1,6 @@
 package com.md16.politics.ui.screens
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Star
@@ -34,7 +36,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
@@ -49,7 +51,6 @@ import com.md16.politics.ui.components.ClozeEditorSheet
 import com.md16.politics.ui.components.ClozeEditorTarget
 import com.md16.politics.ui.components.ClozeParagraphCard
 import com.md16.politics.ui.components.ReciteModeToolbar
-import com.md16.politics.ui.theme.CapsuleBadge
 import com.md16.politics.ui.theme.EditorialCard
 import com.md16.politics.ui.theme.FloatingToast
 import com.md16.politics.ui.theme.LocalAppPalette
@@ -152,19 +153,31 @@ fun HandbookDetailScreen(
             ) {
                 // Header card
                 item {
-                    EditorialCard(cornerRadius = 16.dp, padding = 14.dp) {
+                    EditorialCard(cornerRadius = 16.dp, padding = 15.dp) {
                         Row(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(7.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            CapsuleBadge(
+                            Text(
                                 text = currentTopic.subjectCategory.fullName,
-                                backgroundColor = currentTopic.subjectCategory.badgeColor
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = palette.infoBlue,
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(palette.infoBlue.copy(alpha = 0.13f))
+                                    .padding(horizontal = 8.dp, vertical = 3.dp)
                             )
                             if (currentTopic.isKeyTopic) {
-                                CapsuleBadge(
-                                    text = "红字核心必背",
-                                    backgroundColor = Color(0xFFC62828)
+                                Text(
+                                    text = "红字必背",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = palette.keyRed,
+                                    modifier = Modifier
+                                        .clip(CircleShape)
+                                        .background(palette.keyRedSoft)
+                                        .padding(horizontal = 7.dp, vertical = 3.dp)
                                 )
                             }
                         }
@@ -197,14 +210,14 @@ fun HandbookDetailScreen(
                     ) {
                         Text(
                             text = "核心考点精背",
-                            fontSize = 14.sp,
+                            fontSize = 12.5.sp,
                             fontWeight = FontWeight.Bold,
-                            color = palette.primaryText
+                            color = palette.secondaryText
                         )
                         Spacer(Modifier.weight(1f))
                         Text(
                             text = "${currentTopic.points.size} 条 · ${currentTopic.characterCount} 字",
-                            fontSize = 12.sp,
+                            fontSize = 11.5.sp,
                             color = palette.secondaryText
                         )
                     }

@@ -279,4 +279,43 @@ class KaoyanPoliticsUnitTests {
         assertEquals(listOf("第一句。", "第二句！", "第三句？"), sentences)
         assertNotNull(BackupManager.suggestedFileName())
     }
+
+    @Test
+    fun testXiao4AppendixClozeCoverageAndKeyIsolation() {
+        val repo = Xiao4Repository(readAsset("Xiao4Data.json"))
+        var totalOutlinePts = 0
+        for (item in repo.allSubItems) {
+            val sq = item.subQuestion
+            val outlineParas = sq.outlineParagraphs
+            assertEquals(sq.outlinePoints.size, outlineParas.size)
+            for (para in outlineParas) {
+                totalOutlinePts += 1
+                assertTrue(
+                    "Appendix point in ${sq.id} should have >=2 default cloze keywords",
+                    para.clozeKeywords.size >= 2
+                )
+                val matches = ClozeMatcher.findMatches(para.text, para.clozeKeywords)
+                assertTrue(matches.size >= para.clozeKeywords.size)
+            }
+        }
+        assertEquals(105, totalOutlinePts)
+
+        val stateFile = File(tempFolder.root, "xiao4_appendix_cloze.json")
+        val store = Xiao4Store(stateFile, repo)
+        val sq = repo.allSubItems.first().subQuestion
+        val outlineKey = Xiao4Store.outlineClozeKey(sq.id, 0)
+        val answerKey = Xiao4Store.clozeKey(sq.id, 0)
+        assertTrue(outlineKey != answerKey)
+
+        store.setCustomClozeKeywords(outlineKey, listOf("矛盾具有特殊性"))
+        store.flushPendingSave()
+
+        val reloaded = Xiao4Store(stateFile, repo)
+        assertTrue(reloaded.hasCustomCloze(outlineKey))
+        assertFalse(reloaded.hasCustomCloze(answerKey))
+        assertEquals(
+            listOf("矛盾具有特殊性"),
+            reloaded.effectiveClozeKeywords(outlineKey, defaults = listOf("默认"), useOnlyCustom = false)
+        )
+    }
 }

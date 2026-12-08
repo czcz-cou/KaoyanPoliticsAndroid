@@ -23,7 +23,6 @@ import androidx.compose.material.icons.filled.Book
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -36,6 +35,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.md16.politics.data.HandbookStore
@@ -73,7 +73,7 @@ fun BookshelfScreen(
             top = 12.dp,
             bottom = if (hasMiniPlayer) 92.dp else 24.dp
         ),
-        verticalArrangement = Arrangement.spacedBy(13.dp)
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
             Text(
@@ -84,43 +84,34 @@ fun BookshelfScreen(
             )
         }
 
-        // Exam countdown header
+        // Clean frameless countdown strip
         item {
-            EditorialCard(cornerRadius = 15.dp, padding = 13.dp) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "2027 冲刺 · 四套独立资料",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = palette.secondaryText
+                )
+                Spacer(Modifier.weight(1f))
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(palette.accentSoft)
+                        .padding(horizontal = 10.dp, vertical = 4.5.dp),
+                    verticalAlignment = Alignment.Bottom
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "2027 考研政治冲刺背诵",
-                            fontSize = 14.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = palette.primaryText
-                        )
-                        Spacer(Modifier.height(3.dp))
-                        Text(
-                            text = "4 套独立资料 · 各自独立目录、收藏与本地存档",
-                            fontSize = 12.sp,
-                            color = palette.secondaryText
-                        )
-                    }
-                    Row(
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .background(palette.accentSoft)
-                            .padding(horizontal = 10.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.Bottom
-                    ) {
-                        Text("距初试 ", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = palette.accent)
-                        Text(
-                            text = "${store.daysUntilExam(studyState)}",
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = palette.accent
-                        )
-                        Text(" 天", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = palette.accent)
-                    }
+                    Text("距初试 ", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = palette.accent)
+                    Text(
+                        text = "${store.daysUntilExam(studyState)}",
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = palette.accent
+                    )
+                    Text(" 天", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = palette.accent)
                 }
             }
         }
@@ -129,8 +120,7 @@ fun BookshelfScreen(
         item {
             BookshelfBookCard(
                 title = "魔笛 16 题",
-                subtitle = "《米神魔笛分析背诵 16 题》 · 16 大题 / 32 小问",
-                tags = listOf("树状脑图", "支持磨耳朵"),
+                subtitle = "16 大题 · 32 小问 · 脑图与离线磨耳朵",
                 icon = Icons.AutoMirrored.Filled.MenuBook,
                 mastered = store.countByMastery(MasteryLevel.MASTERED, studyState),
                 total = store.repository.allSubQuestions.size,
@@ -147,8 +137,7 @@ fun BookshelfScreen(
         item {
             BookshelfBookCard(
                 title = "肖四主观题",
-                subtitle = "《2027 终极预测 4 套卷》 · 4 套卷 / 20 大题 / 40 小问",
-                tags = listOf("含附录背诵提纲", "去材料纯精背"),
+                subtitle = "4 套卷 · 20 大题 · 附录速背与参考答案挖空",
                 icon = Icons.Filled.Description,
                 mastered = xiao4Store.countByMastery(MasteryLevel.MASTERED, xiao4State),
                 total = xiao4Store.repository.allSubItems.size,
@@ -165,8 +154,7 @@ fun BookshelfScreen(
         item {
             BookshelfBookCard(
                 title = "决战考前必背手册",
-                subtitle = "《冲刺阶段必背手册》 · 全五科 / 55 考点",
-                tags = listOf("红字核心必背", "静默文字精背"),
+                subtitle = "全五科 · 55 核心考点 · 红字高频精背",
                 icon = Icons.Filled.Book,
                 mastered = handbookStore.countByMastery(MasteryLevel.MASTERED, handbookState),
                 total = handbookStore.repository.topics.size,
@@ -183,8 +171,7 @@ fun BookshelfScreen(
         item {
             BookshelfBookCard(
                 title = "习思想重点整理",
-                subtitle = "《习思想时政高频重点》 · 11 板块 / 19 专题 / 67 要点",
-                tags = listOf("时政高频考点", "静默文字精背"),
+                subtitle = "11 板块 · 19 专题 · 67 条时政要点",
                 icon = Icons.Filled.Flag,
                 mastered = xiFocusStore.countByMastery(MasteryLevel.MASTERED, xiState),
                 total = xiFocusStore.repository.topics.size,
@@ -203,7 +190,6 @@ fun BookshelfScreen(
 private fun BookshelfBookCard(
     title: String,
     subtitle: String,
-    tags: List<String>,
     icon: ImageVector,
     mastered: Int,
     total: Int,
@@ -215,16 +201,15 @@ private fun BookshelfBookCard(
     onClick: () -> Unit
 ) {
     val palette = LocalAppPalette.current
-    val primaryColor = accentColor
 
-    EditorialCard(cornerRadius = 17.dp, padding = 14.dp, onClick = onClick) {
+    EditorialCard(cornerRadius = 16.dp, padding = 15.dp, onClick = onClick) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     modifier = Modifier
-                        .width(52.dp)
-                        .height(58.dp)
-                        .clip(RoundedCornerShape(14.dp))
+                        .width(48.dp)
+                        .height(52.dp)
+                        .clip(RoundedCornerShape(13.dp))
                         .background(Brush.linearGradient(gradient)),
                     contentAlignment = Alignment.Center
                 ) {
@@ -232,13 +217,13 @@ private fun BookshelfBookCard(
                         imageVector = icon,
                         contentDescription = null,
                         tint = Color.White,
-                        modifier = Modifier.size(25.dp)
+                        modifier = Modifier.size(23.dp)
                     )
                 }
 
-                Spacer(Modifier.width(12.dp))
+                Spacer(Modifier.width(13.dp))
 
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically
@@ -254,13 +239,13 @@ private fun BookshelfBookCard(
                             text = "${(ratio * 100f).roundToInt()}%",
                             fontSize = 14.sp,
                             fontWeight = FontWeight.ExtraBold,
-                            color = primaryColor
+                            color = accentColor
                         )
                         Spacer(Modifier.width(3.dp))
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                             contentDescription = null,
-                            tint = palette.secondaryText.copy(alpha = 0.65f),
+                            tint = palette.secondaryText.copy(alpha = 0.55f),
                             modifier = Modifier.size(18.dp)
                         )
                     }
@@ -269,23 +254,9 @@ private fun BookshelfBookCard(
                         text = subtitle,
                         fontSize = 12.sp,
                         color = palette.secondaryText,
-                        lineHeight = 17.sp
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
-
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        tags.forEach { tag ->
-                            Text(
-                                text = tag,
-                                fontSize = 10.5.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = primaryColor,
-                                modifier = Modifier
-                                    .clip(CircleShape)
-                                    .background(primaryColor.copy(alpha = if (palette.isDark) 0.18f else 0.11f))
-                                    .padding(horizontal = 8.dp, vertical = 2.5.dp)
-                            )
-                        }
-                    }
                 }
             }
 
@@ -293,7 +264,7 @@ private fun BookshelfBookCard(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(6.dp)
+                        .height(5.dp)
                         .clip(CircleShape)
                         .background(palette.elevatedSurface)
                 ) {
@@ -301,7 +272,7 @@ private fun BookshelfBookCard(
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth(ratio.coerceIn(0.04f, 1f))
-                                .height(6.dp)
+                                .height(5.dp)
                                 .clip(CircleShape)
                                 .background(Brush.horizontalGradient(gradient))
                         )
@@ -312,17 +283,10 @@ private fun BookshelfBookCard(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(
-                        imageVector = Icons.Filled.Verified,
-                        contentDescription = null,
-                        tint = palette.secondaryText,
-                        modifier = Modifier.size(13.dp)
-                    )
-                    Spacer(Modifier.width(4.dp))
                     Text(
                         text = "已熟记 $mastered/$total $unit",
                         fontSize = 11.5.sp,
-                        fontWeight = FontWeight.SemiBold,
+                        fontWeight = FontWeight.Medium,
                         color = palette.secondaryText
                     )
                     Spacer(Modifier.weight(1f))

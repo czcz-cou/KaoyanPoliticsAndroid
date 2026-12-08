@@ -15,8 +15,8 @@ android {
         applicationId = "com.md16.politics"
         minSdk = 26
         targetSdk = 35
-        versionCode = 12
-        versionName = "2.6.0"
+        versionCode = 13
+        versionName = "2.7.0"
 
         vectorDrawables {
             useSupportLibrary = true

@@ -6,10 +6,12 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -23,14 +25,14 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.FormatListBulleted
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.HelpOutline
+import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Lightbulb
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Scaffold
@@ -63,7 +65,6 @@ import com.md16.politics.ui.components.ClozeEditorSheet
 import com.md16.politics.ui.components.ClozeEditorTarget
 import com.md16.politics.ui.components.ClozeParagraphCard
 import com.md16.politics.ui.components.ReciteModeToolbar
-import com.md16.politics.ui.theme.CapsuleBadge
 import com.md16.politics.ui.theme.EditorialCard
 import com.md16.politics.ui.theme.FloatingToast
 import com.md16.politics.ui.theme.LocalAppPalette
@@ -72,6 +73,11 @@ import com.md16.politics.ui.theme.NoteEditorDialog
 import com.md16.politics.ui.theme.PersonalNoteCard
 import com.md16.politics.ui.theme.PrevNextTopicBar
 import com.md16.politics.ui.theme.rememberToastController
+
+private enum class Xiao4ContentTab(val label: String) {
+    APPENDIX("附录速背"),
+    FULL_ANSWER("完整答案")
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -92,8 +98,8 @@ fun Xiao4DetailScreen(
 
     var currentQuestion by remember(initialQuestion.id) { mutableStateOf(initialQuestion) }
     var selectedSubIndex by remember(initialQuestion.id, initialSubIndex) { mutableIntStateOf(initialSubIndex) }
+    var contentTab by remember { mutableStateOf(Xiao4ContentTab.APPENDIX) }
     var reciteMode by remember { mutableStateOf(ReciteMode.CLOZE) }
-    var showOutlineCard by remember { mutableStateOf(true) }
     var revealSignal by remember { mutableIntStateOf(0) }
     var hideSignal by remember { mutableIntStateOf(0) }
     var showNoteDialog by remember { mutableStateOf(false) }
@@ -103,6 +109,9 @@ fun Xiao4DetailScreen(
     val currentSub = currentQuestion.subQuestions.firstOrNull { it.index == selectedSubIndex }
         ?: currentQuestion.subQuestions.firstOrNull()
         ?: return
+    val outlineParagraphs = remember(currentSub.id) { currentSub.outlineParagraphs }
+    val hasAppendix = outlineParagraphs.isNotEmpty()
+    val activeTab = if (hasAppendix) contentTab else Xiao4ContentTab.FULL_ANSWER
     val currentProgress = xiao4Store.progress(currentSub.id, xiao4State)
     val emerald = palette.emerald
 
@@ -171,26 +180,36 @@ fun Xiao4DetailScreen(
             LazyColumn(
                 state = listState,
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                // Header card
+                // Unified Question Hero Card (Replaces 3 stacked boxes)
                 item {
-                    EditorialCard(cornerRadius = 16.dp, padding = 14.dp) {
+                    EditorialCard(cornerRadius = 16.dp, padding = 15.dp) {
                         Row(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(7.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            CapsuleBadge(
+                            Text(
                                 text = currentQuestion.setCategory.shortName,
-                                backgroundColor = currentQuestion.setCategory.badgeColor
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = emerald,
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(palette.emeraldSoft)
+                                    .padding(horizontal = 8.dp, vertical = 3.dp)
                             )
-                            CapsuleBadge(
+                            Text(
                                 text = currentQuestion.subjectCategory.chipTitle,
-                                backgroundColor = currentQuestion.subjectCategory.badgeColor
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = palette.secondaryText
                             )
                         }
+
                         Spacer(Modifier.height(8.dp))
+
                         Text(
                             text = currentQuestion.title,
                             fontSize = 16.sp,
@@ -198,201 +217,138 @@ fun Xiao4DetailScreen(
                             color = palette.primaryText,
                             lineHeight = 22.sp
                         )
-                    }
-                }
 
-                // Sub-question switcher (1) | (2)
-                item {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        currentQuestion.subQuestions.forEach { sq ->
-                            val active = selectedSubIndex == sq.index
-                            val prog = xiao4Store.progress(sq.id, xiao4State)
-                            val shape = RoundedCornerShape(11.dp)
-                            Row(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clip(shape)
-                                    .background(if (active) currentQuestion.setCategory.badgeColor else palette.surface)
-                                    .border(
-                                        0.9.dp,
-                                        if (active) currentQuestion.setCategory.badgeColor else palette.border,
-                                        shape
-                                    )
-                                    .clickable { selectedSubIndex = sq.index }
-                                    .padding(vertical = 9.dp),
-                                horizontalArrangement = Arrangement.Center,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = "第 (${sq.index}) 问",
-                                    fontSize = 13.5.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (active) Color.White else palette.primaryText
-                                )
-                                Spacer(Modifier.width(6.dp))
-                                Box(
-                                    modifier = Modifier
-                                        .size(7.dp)
-                                        .clip(CircleShape)
-                                        .background(
-                                            if (active) Color.White else prog.mastery.displayColor(palette.isDark)
-                                        )
-                                )
-                            }
-                        }
-                    }
-                }
-
-                // Question stem card (no reading material)
-                item {
-                    val stemTint = if (palette.isDark) palette.emerald else currentQuestion.setCategory.badgeColor
-                    EditorialCard(cornerRadius = 15.dp, padding = 14.dp) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = Icons.Filled.HelpOutline,
-                                contentDescription = null,
-                                tint = stemTint,
-                                modifier = Modifier.size(15.dp)
-                            )
-                            Spacer(Modifier.width(5.dp))
-                            Text(
-                                text = "设问（已去除冗长材料）",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = stemTint
-                            )
-                        }
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            text = currentSub.question,
-                            fontSize = (15.5f * studyState.settings.fontSizeScale).sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = palette.primaryText,
-                            lineHeight = (23f * studyState.settings.fontSizeScale).sp
-                        )
-                    }
-                }
-
-                // Collapsible Appendix Recitation Outline card
-                if (currentSub.outlinePoints.isNotEmpty()) {
-                    item {
-                        EditorialCard(cornerRadius = 15.dp, padding = 14.dp) {
+                        if (currentQuestion.subQuestions.size > 1) {
+                            Spacer(Modifier.height(11.dp))
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clickable { showOutlineCard = !showOutlineCard },
-                                verticalAlignment = Alignment.CenterVertically
+                                    .clip(RoundedCornerShape(11.dp))
+                                    .background(palette.elevatedSurface)
+                                    .padding(3.dp),
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.FormatListBulleted,
-                                    contentDescription = null,
-                                    tint = emerald,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Spacer(Modifier.width(6.dp))
-                                Text(
-                                    text = "附录 · 分析题背诵提纲",
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = palette.primaryText,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                Text(
-                                    text = if (showOutlineCard) "收起" else "展开",
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = emerald
-                                )
-                                Icon(
-                                    imageVector = if (showOutlineCard) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
-                                    contentDescription = null,
-                                    tint = emerald,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-
-                            if (showOutlineCard) {
-                                if (currentSub.outlineTitle.isNotEmpty()) {
-                                    Spacer(Modifier.height(9.dp))
-                                    Text(
-                                        text = currentSub.outlineTitle,
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = emerald,
+                                currentQuestion.subQuestions.forEach { sq ->
+                                    val active = selectedSubIndex == sq.index
+                                    val prog = xiao4Store.progress(sq.id, xiao4State)
+                                    Row(
                                         modifier = Modifier
-                                            .clip(RoundedCornerShape(8.dp))
-                                            .background(palette.emeraldSoft)
-                                            .padding(horizontal = 9.dp, vertical = 4.dp)
-                                    )
-                                }
-
-                                Spacer(Modifier.height(9.dp))
-                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    currentSub.outlinePoints.forEachIndexed { idx, bullet ->
-                                        Row(verticalAlignment = Alignment.Top) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .padding(top = 2.dp)
-                                                    .size(18.dp)
-                                                    .clip(CircleShape)
-                                                    .background(Color(0xFF1B6B50)),
-                                                contentAlignment = Alignment.Center
-                                            ) {
-                                                Text(
-                                                    text = "${idx + 1}",
-                                                    fontSize = 10.sp,
-                                                    fontWeight = FontWeight.ExtraBold,
-                                                    color = Color.White
-                                                )
+                                            .weight(1f)
+                                            .clip(RoundedCornerShape(8.5.dp))
+                                            .background(if (active) palette.surface else Color.Transparent)
+                                            .clickable {
+                                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                selectedSubIndex = sq.index
                                             }
-                                            Spacer(Modifier.width(8.dp))
-                                            Text(
-                                                text = bullet,
-                                                fontSize = (14.5f * studyState.settings.fontSizeScale).sp,
-                                                color = palette.primaryText,
-                                                lineHeight = (21.5f * studyState.settings.fontSizeScale).sp,
-                                                modifier = Modifier.weight(1f)
-                                            )
-                                        }
+                                            .padding(vertical = 7.dp),
+                                        horizontalArrangement = Arrangement.Center,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(6.5.dp)
+                                                .clip(CircleShape)
+                                                .background(prog.mastery.displayColor(palette.isDark))
+                                        )
+                                        Spacer(Modifier.width(5.dp))
+                                        Text(
+                                            text = "第 (${sq.index}) 问",
+                                            fontSize = 12.5.sp,
+                                            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                            color = if (active) palette.primaryText else palette.secondaryText
+                                        )
                                     }
                                 }
                             }
                         }
-                    }
-                }
 
-                // Answer note banner
-                if (currentSub.answerNote.isNotEmpty()) {
-                    item {
+                        Spacer(Modifier.height(11.dp))
+                        HorizontalDivider(color = palette.border.copy(alpha = 0.65f), thickness = 0.7.dp)
+                        Spacer(Modifier.height(10.dp))
+
                         Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(13.dp))
-                                .background(palette.goldSoft.copy(alpha = 0.65f))
-                                .padding(12.dp),
+                            modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
                             verticalAlignment = Alignment.Top
                         ) {
-                            Icon(
-                                imageVector = Icons.Filled.Lightbulb,
-                                contentDescription = null,
-                                tint = palette.gold,
-                                modifier = Modifier.padding(top = 2.dp).size(15.dp)
+                            Box(
+                                modifier = Modifier
+                                    .width(3.dp)
+                                    .fillMaxHeight()
+                                    .clip(CircleShape)
+                                    .background(emerald)
                             )
-                            Spacer(Modifier.width(7.dp))
+                            Spacer(Modifier.width(9.dp))
                             Text(
-                                text = currentSub.answerNote,
-                                fontSize = 12.sp,
-                                color = palette.secondaryText,
-                                lineHeight = 18.sp
+                                text = currentSub.question,
+                                fontSize = (15f * studyState.settings.fontSizeScale).sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = palette.primaryText,
+                                lineHeight = (22.5f * studyState.settings.fontSizeScale).sp
                             )
                         }
                     }
                 }
 
-                // Mode toolbar
+                // Content Source Switcher: Appendix Fast-Recite (Default) | Full Reference Answer
+                if (hasAppendix) {
+                    item {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Xiao4ContentTab.entries.forEach { tab ->
+                                val active = activeTab == tab
+                                val countLabel = if (tab == Xiao4ContentTab.APPENDIX) {
+                                    "${outlineParagraphs.size}条"
+                                } else {
+                                    "${currentSub.paragraphs.size}段"
+                                }
+                                val shape = RoundedCornerShape(11.dp)
+                                Row(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(shape)
+                                        .background(if (active) Color(0xFF1B6B50) else palette.surface)
+                                        .border(
+                                            0.7.dp,
+                                            if (active) Color(0xFF1B6B50) else palette.border.copy(alpha = 0.75f),
+                                            shape
+                                        )
+                                        .clickable {
+                                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            contentTab = tab
+                                        }
+                                        .padding(vertical = 9.dp),
+                                    horizontalArrangement = Arrangement.Center,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        imageVector = if (tab == Xiao4ContentTab.APPENDIX) Icons.Filled.Bolt else Icons.Filled.Description,
+                                        contentDescription = null,
+                                        tint = if (active) Color.White else palette.secondaryText,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                    Spacer(Modifier.width(4.dp))
+                                    Text(
+                                        text = tab.label,
+                                        fontSize = 13.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (active) Color.White else palette.secondaryText
+                                    )
+                                    Spacer(Modifier.width(4.dp))
+                                    Text(
+                                        text = countLabel,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = if (active) Color.White.copy(alpha = 0.88f) else palette.secondaryText.copy(alpha = 0.7f)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Compact Single-Row Mode Toolbar
                 item {
                     ReciteModeToolbar(
                         mode = reciteMode,
@@ -402,63 +358,201 @@ fun Xiao4DetailScreen(
                     )
                 }
 
-                // Section header
-                item {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "参考答案精背",
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = palette.primaryText
+                if (activeTab == Xiao4ContentTab.APPENDIX) {
+                    // Compact outline theme & memory hint strip
+                    if (currentSub.outlineTitle.isNotEmpty() || currentSub.answerNote.isNotEmpty()) {
+                        item {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(palette.emeraldSoft.copy(alpha = 0.7f))
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                if (currentSub.outlineTitle.isNotEmpty()) {
+                                    Row(verticalAlignment = Alignment.Top) {
+                                        Icon(
+                                            imageVector = Icons.Filled.Bookmark,
+                                            contentDescription = null,
+                                            tint = emerald,
+                                            modifier = Modifier.padding(top = 2.dp).size(13.dp)
+                                        )
+                                        Spacer(Modifier.width(5.dp))
+                                        Text(
+                                            text = currentSub.outlineTitle,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = emerald,
+                                            lineHeight = 17.sp
+                                        )
+                                    }
+                                }
+                                if (currentSub.answerNote.isNotEmpty()) {
+                                    Row(verticalAlignment = Alignment.Top) {
+                                        Icon(
+                                            imageVector = Icons.Filled.Lightbulb,
+                                            contentDescription = null,
+                                            tint = palette.gold,
+                                            modifier = Modifier.padding(top = 2.dp).size(13.dp)
+                                        )
+                                        Spacer(Modifier.width(5.dp))
+                                        Text(
+                                            text = currentSub.answerNote,
+                                            fontSize = 12.sp,
+                                            color = palette.secondaryText,
+                                            lineHeight = 17.sp
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Appendix section header
+                    item {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "附录提纲精背",
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = palette.secondaryText
+                            )
+                            Spacer(Modifier.weight(1f))
+                            Text(
+                                text = "${outlineParagraphs.size} 条 · ${currentSub.outlineCharacterCount} 字",
+                                fontSize = 11.5.sp,
+                                color = palette.secondaryText
+                            )
+                        }
+                    }
+
+                    // Appendix Cloze Cards (default + custom cloze!)
+                    itemsIndexed(
+                        outlineParagraphs,
+                        key = { idx, para -> "outline_${currentSub.id}_${idx}_${para.stableId}" }
+                    ) { idx, para ->
+                        val clozeKey = Xiao4Store.outlineClozeKey(currentSub.id, idx)
+                        val effectiveKws = xiao4Store.effectiveClozeKeywords(
+                            key = clozeKey,
+                            defaults = para.clozeKeywords,
+                            useOnlyCustom = studyState.settings.useOnlyCustomCloze,
+                            snapshot = xiao4State
                         )
-                        Spacer(Modifier.weight(1f))
-                        Text(
-                            text = "${currentSub.paragraphs.size} 段 · ${currentSub.characterCount} 字",
-                            fontSize = 12.sp,
-                            color = palette.secondaryText
+                        val isCustom = xiao4Store.hasCustomCloze(clozeKey, xiao4State)
+
+                        ClozeParagraphCard(
+                            paragraph = para,
+                            mode = reciteMode,
+                            fontSizeScale = studyState.settings.fontSizeScale,
+                            highlightKeywordsInFullMode = studyState.settings.highlightKeywordsInFullMode,
+                            isCurrentlySpoken = false,
+                            isRedKeyPoint = false,
+                            activeKeywordsOverride = effectiveKws,
+                            isCustomizedCloze = isCustom,
+                            revealSignal = revealSignal,
+                            hideSignal = hideSignal,
+                            onEditCloze = {
+                                clozeEditorTarget = ClozeEditorTarget(
+                                    key = clozeKey,
+                                    title = "${currentQuestion.shortCode}(${currentSub.index}) · 附录",
+                                    pointLabel = para.pointLabel,
+                                    text = para.text,
+                                    defaultKeywords = para.clozeKeywords
+                                )
+                            },
+                            onSpeakParagraph = null
                         )
                     }
-                }
+                } else {
+                    if (currentSub.answerNote.isNotEmpty()) {
+                        item {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(palette.goldSoft.copy(alpha = 0.6f))
+                                    .padding(horizontal = 12.dp, vertical = 9.dp),
+                                verticalAlignment = Alignment.Top
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Lightbulb,
+                                    contentDescription = null,
+                                    tint = palette.gold,
+                                    modifier = Modifier.padding(top = 2.dp).size(14.dp)
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    text = currentSub.answerNote,
+                                    fontSize = 12.sp,
+                                    color = palette.secondaryText,
+                                    lineHeight = 17.sp
+                                )
+                            }
+                        }
+                    }
 
-                // Reference answer paragraphs (silent, custom cloze supported)
-                itemsIndexed(
-                    currentSub.paragraphs,
-                    key = { idx, para -> "${currentSub.id}_${idx}_${para.stableId}" }
-                ) { idx, para ->
-                    val clozeKey = Xiao4Store.clozeKey(currentSub.id, idx)
-                    val effectiveKws = xiao4Store.effectiveClozeKeywords(
-                        key = clozeKey,
-                        defaults = para.clozeKeywords,
-                        useOnlyCustom = studyState.settings.useOnlyCustomCloze,
-                        snapshot = xiao4State
-                    )
-                    val isCustom = xiao4Store.hasCustomCloze(clozeKey, xiao4State)
-
-                    ClozeParagraphCard(
-                        paragraph = para,
-                        mode = reciteMode,
-                        fontSizeScale = studyState.settings.fontSizeScale,
-                        highlightKeywordsInFullMode = studyState.settings.highlightKeywordsInFullMode,
-                        isCurrentlySpoken = false,
-                        isRedKeyPoint = false,
-                        activeKeywordsOverride = effectiveKws,
-                        isCustomizedCloze = isCustom,
-                        revealSignal = revealSignal,
-                        hideSignal = hideSignal,
-                        onEditCloze = {
-                            clozeEditorTarget = ClozeEditorTarget(
-                                key = clozeKey,
-                                title = "${currentQuestion.shortCode}(${currentSub.index})",
-                                pointLabel = para.pointLabel,
-                                text = para.text,
-                                defaultKeywords = para.clozeKeywords
+                    // Full Reference Answer Section header
+                    item {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "完整参考答案",
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = palette.secondaryText
                             )
-                        },
-                        onSpeakParagraph = null
-                    )
+                            Spacer(Modifier.weight(1f))
+                            Text(
+                                text = "${currentSub.paragraphs.size} 段 · ${currentSub.characterCount} 字",
+                                fontSize = 11.5.sp,
+                                color = palette.secondaryText
+                            )
+                        }
+                    }
+
+                    // Reference answer paragraphs
+                    itemsIndexed(
+                        currentSub.paragraphs,
+                        key = { idx, para -> "ans_${currentSub.id}_${idx}_${para.stableId}" }
+                    ) { idx, para ->
+                        val clozeKey = Xiao4Store.clozeKey(currentSub.id, idx)
+                        val effectiveKws = xiao4Store.effectiveClozeKeywords(
+                            key = clozeKey,
+                            defaults = para.clozeKeywords,
+                            useOnlyCustom = studyState.settings.useOnlyCustomCloze,
+                            snapshot = xiao4State
+                        )
+                        val isCustom = xiao4Store.hasCustomCloze(clozeKey, xiao4State)
+
+                        ClozeParagraphCard(
+                            paragraph = para,
+                            mode = reciteMode,
+                            fontSizeScale = studyState.settings.fontSizeScale,
+                            highlightKeywordsInFullMode = studyState.settings.highlightKeywordsInFullMode,
+                            isCurrentlySpoken = false,
+                            isRedKeyPoint = false,
+                            activeKeywordsOverride = effectiveKws,
+                            isCustomizedCloze = isCustom,
+                            revealSignal = revealSignal,
+                            hideSignal = hideSignal,
+                            onEditCloze = {
+                                clozeEditorTarget = ClozeEditorTarget(
+                                    key = clozeKey,
+                                    title = "${currentQuestion.shortCode}(${currentSub.index})",
+                                    pointLabel = para.pointLabel,
+                                    text = para.text,
+                                    defaultKeywords = para.clozeKeywords
+                                )
+                            },
+                            onSpeakParagraph = null
+                        )
+                    }
                 }
 
                 // Personal note card

@@ -238,7 +238,7 @@ fun EditorialCard(
     cornerRadius: Dp = 16.dp,
     padding: Dp = 14.dp,
     borderColor: Color? = null,
-    borderWidth: Dp = 0.8.dp,
+    borderWidth: Dp = 0.65.dp,
     onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
@@ -251,7 +251,7 @@ fun EditorialCard(
             .then(clickMod),
         shape = shape,
         color = palette.surface,
-        border = BorderStroke(borderWidth, borderColor ?: palette.border)
+        border = BorderStroke(borderWidth, borderColor ?: palette.border.copy(alpha = 0.72f))
     ) {
         Column(modifier = Modifier.padding(padding), content = content)
     }
@@ -305,69 +305,41 @@ fun MasterySelectorDock(
 ) {
     val palette = LocalAppPalette.current
     val haptics = LocalHapticFeedback.current
-    val currentColor = currentMastery.displayColor(palette.isDark)
 
     Surface(
         color = palette.surface.copy(alpha = 0.98f),
-        shadowElevation = 6.dp
+        shadowElevation = 4.dp
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
-            HorizontalDivider(color = palette.border, thickness = 0.8.dp)
+            HorizontalDivider(color = palette.border.copy(alpha = 0.8f), thickness = 0.7.dp)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(
-                    imageVector = currentMastery.iconVector(),
-                    contentDescription = null,
-                    tint = currentColor,
-                    modifier = Modifier.size(16.dp)
-                )
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    text = "掌握状态：${currentMastery.title}",
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = palette.primaryText
-                )
-                Spacer(Modifier.weight(1f))
-                Text(
-                    text = "单选标记 · 再点取消",
-                    fontSize = 11.sp,
-                    color = palette.secondaryText
-                )
-            }
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
+                    .padding(horizontal = 16.dp, vertical = 9.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 MasteryLevel.selectableLevels.forEach { level ->
                     val isSelected = currentMastery == level
                     val levelColor = level.displayColor(palette.isDark)
-                    val shape = RoundedCornerShape(12.dp)
+                    val shape = RoundedCornerShape(11.dp)
                     Row(
                         modifier = Modifier
                             .weight(1f)
                             .clip(shape)
                             .background(
                                 if (isSelected) level.tintColor
-                                else levelColor.copy(alpha = if (palette.isDark) 0.16f else 0.10f)
+                                else levelColor.copy(alpha = if (palette.isDark) 0.14f else 0.09f)
                             )
                             .border(
-                                width = 1.dp,
-                                color = if (isSelected) level.tintColor else levelColor.copy(alpha = 0.40f),
+                                width = 0.9.dp,
+                                color = if (isSelected) level.tintColor else levelColor.copy(alpha = 0.30f),
                                 shape = shape
                             )
                             .clickable {
                                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 onSelect(level)
                             }
-                            .padding(vertical = 10.dp),
+                            .padding(vertical = 9.5.dp),
                         horizontalArrangement = Arrangement.Center,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -464,15 +436,15 @@ fun PersonalNoteCard(
             )
             Spacer(Modifier.width(5.dp))
             Text(
-                text = "我的助记口诀 / 批注",
+                text = "助记口诀 / 批注",
                 fontSize = 12.5.sp,
                 fontWeight = FontWeight.Bold,
                 color = palette.gold
             )
             Spacer(Modifier.weight(1f))
             Text(
-                text = if (note.isEmpty()) "点击添加" else "编辑",
-                fontSize = 12.sp,
+                text = if (note.isEmpty()) "添加" else "编辑",
+                fontSize = 11.5.sp,
                 color = palette.secondaryText
             )
         }

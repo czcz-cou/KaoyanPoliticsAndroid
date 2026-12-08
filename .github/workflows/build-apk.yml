@@ -75,11 +75,11 @@ jobs:
           set -e
           APK_SRC=$(find app/build/outputs/apk/release -name "*.apk" | head -n 1)
           test -f "$APK_SRC"
-          cp "$APK_SRC" KaoyanPolitics-v2.6.0-release.apk
-          ls -lh KaoyanPolitics-v2.6.0-release.apk
+          cp "$APK_SRC" KaoyanPolitics-v2.7.0-release.apk
+          ls -lh KaoyanPolitics-v2.7.0-release.apk
           python3 - <<'EOF'
           import zipfile, json
-          with zipfile.ZipFile("KaoyanPolitics-v2.6.0-release.apk") as z:
+          with zipfile.ZipFile("KaoyanPolitics-v2.7.0-release.apk") as z:
               names = z.namelist()
               q = json.loads(z.read("assets/QuestionsData.json"))
               h = json.loads(z.read("assets/HandbookData.json"))
@@ -105,19 +105,19 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: KaoyanPolitics-release-apk
-          path: KaoyanPolitics-v2.6.0-release.apk
+          path: KaoyanPolitics-v2.7.0-release.apk
           retention-days: 90
 
-      - name: Publish APK to GitHub Release v2.6.0
+      - name: Publish APK to GitHub Release v2.7.0
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -e
-          if gh release view v2.6.0 --repo "${{ github.repository }}" >/dev/null 2>&1; then
-            gh release upload v2.6.0 KaoyanPolitics-v2.6.0-release.apk --clobber --repo "${{ github.repository }}"
+          if gh release view v2.7.0 --repo "${{ github.repository }}" >/dev/null 2>&1; then
+            gh release upload v2.7.0 KaoyanPolitics-v2.7.0-release.apk --clobber --repo "${{ github.repository }}"
           else
-            gh release create v2.6.0 KaoyanPolitics-v2.6.0-release.apk \
+            gh release create v2.7.0 KaoyanPolitics-v2.7.0-release.apk \
               --repo "${{ github.repository }}" \
-              --title "考研政治背诵 Android v2.6.0" \
-              --notes "全面工程体检与功能跟进：新增四书一键 JSON 备份/恢复、AndroidKeyStore 硬件加密保护 TTS API Key、后台异步原子写盘与 .bak 坏档恢复、修复通知栏白块/睡眠定时漂移/音频异常连跳/播放页字幕高度跳动/挖空多处匹配，并补齐魔笛16题上下大题切换、全文可划选复制、暗色模式高对比度适配与 8 项 JVM 单元测试。"
+              --title "考研政治背诵 Android v2.7.0" \
+              --notes "肖四分析题附录速背全面支持挖空（40 小问 105 条附录提纲共 405 个默认核心采分挖空词 + 长按划词自定义），默认进入「附录速背」并支持与「完整答案」一键切换；同步重构双端详情页与书架/目录布局，合并冗余卡片与单行紧凑工具栏/掌握度底栏，视觉更清爽聚焦。"
           fi

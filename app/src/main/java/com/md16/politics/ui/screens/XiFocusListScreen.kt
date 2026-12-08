@@ -25,7 +25,6 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.CheckBox
 import androidx.compose.material.icons.filled.CheckBoxOutlineBlank
-import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Icon
@@ -90,9 +89,7 @@ fun XiFocusListScreen(
 
     val masteredCount = xiFocusStore.countByMastery(MasteryLevel.MASTERED, state)
     val totalCount = xiFocusStore.repository.topics.size
-    val totalPoints = xiFocusStore.repository.totalPointsCount
     val overallPercent = (xiFocusStore.overallProgressRatio(state) * 100f).roundToInt()
-    val xiAccent = palette.terracotta
 
     LazyColumn(
         modifier = Modifier
@@ -136,49 +133,6 @@ fun XiFocusListScreen(
         }
 
         item {
-            EditorialCard(cornerRadius = 15.dp, padding = 13.dp) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = Icons.Filled.Flag,
-                                contentDescription = null,
-                                tint = xiAccent,
-                                modifier = Modifier.size(15.dp)
-                            )
-                            Spacer(Modifier.width(5.dp))
-                            Text(
-                                text = "习思想高频重点整理",
-                                fontSize = 14.5.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = palette.primaryText
-                            )
-                        }
-                        Spacer(Modifier.height(3.dp))
-                        Text(
-                            text = "11 大板块 · $totalCount 专题 · $totalPoints 条要点 · 熟记 $masteredCount/$totalCount",
-                            fontSize = 12.sp,
-                            color = palette.secondaryText
-                        )
-                    }
-                    Text(
-                        text = "$overallPercent%",
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = xiAccent,
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .background(palette.terracottaSoft)
-                            .padding(horizontal = 11.dp, vertical = 5.dp)
-                    )
-                }
-            }
-        }
-
-        item {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -211,7 +165,7 @@ fun XiFocusListScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "显示 ${filteredTopics.size} 个专题",
+                    text = "熟记 $masteredCount/$totalCount · $overallPercent% · 显示 ${filteredTopics.size}",
                     fontSize = 12.sp,
                     color = palette.secondaryText
                 )

@@ -50,17 +50,33 @@ jobs:
         run: |
           gradle testDebugUnitTest --no-daemon --stacktrace
 
-      - name: Prepare release signing keystore (if configured)
+      - name: Prepare permanent release signing keystore
         env:
           KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
         run: |
-          if [ -n "$KEYSTORE_B64" ]; then
-            echo "$KEYSTORE_B64" | base64 --decode > /tmp/release.jks
-            echo "ANDROID_KEYSTORE_PATH=/tmp/release.jks" >> "$GITHUB_ENV"
-            echo "Using repository release signing keystore."
-          else
-            echo "No release keystore secret configured; falling back to debug signing."
+          set -e
+          if [ -z "$KEYSTORE_B64" ]; then
+            echo "::error::ANDROID_KEYSTORE_BASE64 secret is missing! Refusing to sign Release APK with an ephemeral debug keystore."
+            exit 1
           fi
+          echo "$KEYSTORE_B64" | base64 --decode > /tmp/release.p12
+          # Verify Java 17 can open the keystore and resolve the exact alias
+          if ! keytool -list -keystore /tmp/release.p12 -storetype PKCS12 -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" >/dev/null 2>&1; then
+            # Some Windows PFX exports store an internal GUID alias; normalize it cleanly to ANDROID_KEY_ALIAS in /tmp/release.jks
+            DETECTED_ALIAS=$(keytool -list -keystore /tmp/release.p12 -storetype PKCS12 -storepass "$ANDROID_KEYSTORE_PASSWORD" | awk -F',' '/PrivateKeyEntry/{print $1; exit}')
+            echo "Normalizing PKCS12 alias '$DETECTED_ALIAS' -> '$ANDROID_KEY_ALIAS'"
+            keytool -importkeystore \
+              -srckeystore /tmp/release.p12 -srcstoretype PKCS12 -srcstorepass "$ANDROID_KEYSTORE_PASSWORD" -srcalias "$DETECTED_ALIAS" \
+              -destkeystore /tmp/release.jks -deststoretype PKCS12 -deststorepass "$ANDROID_KEYSTORE_PASSWORD" -destalias "$ANDROID_KEY_ALIAS"
+            echo "ANDROID_KEYSTORE_PATH=/tmp/release.jks" >> "$GITHUB_ENV"
+            keytool -list -keystore /tmp/release.jks -storetype PKCS12 -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS"
+          else
+            echo "ANDROID_KEYSTORE_PATH=/tmp/release.p12" >> "$GITHUB_ENV"
+            keytool -list -keystore /tmp/release.p12 -storetype PKCS12 -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS"
+          fi
+          echo "Verified permanent release signing keystore."
 
       - name: Build Release APK
         env:
@@ -77,6 +93,10 @@ jobs:
           test -f "$APK_SRC"
           cp "$APK_SRC" KaoyanPolitics-v2.8.1-release.apk
           ls -lh KaoyanPolitics-v2.8.1-release.apk
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name "apksigner" | sort -V | tail -n 1)
+          if [ -n "$APKSIGNER" ]; then
+            "$APKSIGNER" verify --print-certs KaoyanPolitics-v2.8.1-release.apk
+          fi
           python3 - <<'EOF'
           import zipfile, json
           with zipfile.ZipFile("KaoyanPolitics-v2.8.1-release.apk") as z:

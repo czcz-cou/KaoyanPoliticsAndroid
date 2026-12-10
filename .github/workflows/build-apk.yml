@@ -91,15 +91,15 @@ jobs:
           set -e
           APK_SRC=$(find app/build/outputs/apk/release -name "*.apk" | head -n 1)
           test -f "$APK_SRC"
-          cp "$APK_SRC" KaoyanPolitics-v2.8.1-release.apk
-          ls -lh KaoyanPolitics-v2.8.1-release.apk
+          cp "$APK_SRC" KaoyanPolitics-v2.8.2-release.apk
+          ls -lh KaoyanPolitics-v2.8.2-release.apk
           APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name "apksigner" | sort -V | tail -n 1)
           if [ -n "$APKSIGNER" ]; then
-            "$APKSIGNER" verify --print-certs KaoyanPolitics-v2.8.1-release.apk
+            "$APKSIGNER" verify --print-certs KaoyanPolitics-v2.8.2-release.apk
           fi
           python3 - <<'EOF'
           import zipfile, json
-          with zipfile.ZipFile("KaoyanPolitics-v2.8.1-release.apk") as z:
+          with zipfile.ZipFile("KaoyanPolitics-v2.8.2-release.apk") as z:
               names = z.namelist()
               q = json.loads(z.read("assets/QuestionsData.json"))
               h = json.loads(z.read("assets/HandbookData.json"))
@@ -129,19 +129,16 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: KaoyanPolitics-release-apk
-          path: KaoyanPolitics-v2.8.1-release.apk
+          path: KaoyanPolitics-v2.8.2-release.apk
           retention-days: 90
 
-      - name: Publish APK to GitHub Release v2.8.1
+      - name: Publish APK to GitHub Release v2.8.2
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -e
-          if gh release view v2.8.1 --repo "${{ github.repository }}" >/dev/null 2>&1; then
-            gh release upload v2.8.1 KaoyanPolitics-v2.8.1-release.apk --clobber --repo "${{ github.repository }}"
+          if gh release view v2.8.2 --repo "${{ github.repository }}" >/dev/null 2>&1; then
+            gh release upload v2.8.2 KaoyanPolitics-v2.8.2-release.apk --clobber --repo "${{ github.repository }}"
           else
-            gh release create v2.8.1 KaoyanPolitics-v2.8.1-release.apk \
-              --repo "${{ github.repository }}" \
-              --title "考研政治背诵 Android v2.8.1" \
-              --notes "修复全端题号角标（肖四「卷一/35」、背诵手册「马原/01」、习思想「十五/01」）与进度环数字因默认 bodyLarge 行高溢出导致下沉裁切的问题，并优化全应用中文紧凑行高与字体垂直居中表现。"
+            gh release create v2.8.2 KaoyanPolitics-v2.8.2-release.apk --repo "${{ github.repository }}" --title "考研政治背诵 Android v2.8.2" --notes "全四书背诵详情页重磅升级切题体验：底部掌握栏左右常驻 ‹/› 随时切上下题、点击顶部标题弹出 Material 3「快速选目录抽屉」（支持按套卷/科目/板块筛选与「仅看未熟记」，自动定位当前题并一键跨题直达），同时移除正文底部旧切题栏让阅读更清爽。"
           fi

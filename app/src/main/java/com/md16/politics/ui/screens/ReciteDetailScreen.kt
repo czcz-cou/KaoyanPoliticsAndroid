@@ -57,21 +57,24 @@ import com.md16.politics.data.StudyStore
 import com.md16.politics.model.MasteryLevel
 import com.md16.politics.model.QuestionTopic
 import com.md16.politics.model.ReciteMode
+import com.md16.politics.model.SubjectCategory
 import com.md16.politics.ui.components.ClozeEditorSheet
 import com.md16.politics.ui.components.ClozeEditorTarget
 import com.md16.politics.ui.components.ClozeParagraphCard
 import com.md16.politics.ui.components.MindMapCard
+import com.md16.politics.ui.components.QuickJumpBottomSheet
+import com.md16.politics.ui.components.QuickJumpItem
 import com.md16.politics.ui.components.ReciteModeToolbar
 import com.md16.politics.ui.theme.AnimatedBookmarkButton
 import com.md16.politics.ui.theme.AnimatedSegmentedControl
 import com.md16.politics.ui.theme.AppMotion
+import com.md16.politics.ui.theme.DetailTitleJumpTrigger
 import com.md16.politics.ui.theme.EditorialCard
 import com.md16.politics.ui.theme.FloatingToast
 import com.md16.politics.ui.theme.LocalAppPalette
 import com.md16.politics.ui.theme.MasterySelectorDock
 import com.md16.politics.ui.theme.NoteEditorDialog
 import com.md16.politics.ui.theme.PersonalNoteCard
-import com.md16.politics.ui.theme.PrevNextTopicBar
 import com.md16.politics.ui.theme.SegmentItem
 import com.md16.politics.ui.theme.rememberToastController
 
@@ -100,12 +103,15 @@ fun ReciteDetailScreen(
     var hideSignal by remember { mutableIntStateOf(0) }
     var showNoteDialog by remember { mutableStateOf(false) }
     var noteDraft by remember { mutableStateOf("") }
+    var showQuickJump by remember { mutableStateOf(false) }
     var clozeEditorTarget by remember { mutableStateOf<ClozeEditorTarget?>(null) }
 
     val activeSub = currentTopic.subQuestions.firstOrNull { it.index == selectedSubIndex }
         ?: currentTopic.subQuestions.firstOrNull()
         ?: return
     val currentProgress = store.progress(activeSub.id, studyState)
+    val prevTopic = remember(currentTopic.id) { store.repository.previousTopic(currentTopic.id) }
+    val nextTopic = remember(currentTopic.id) { store.repository.nextTopic(currentTopic.id) }
     val isSpeakingThis = audioState.currentSubQuestion?.id == activeSub.id && (audioState.isPlaying || audioState.isPaused)
 
     LaunchedEffect(activeSub.id) {
@@ -124,11 +130,9 @@ fun ReciteDetailScreen(
             TopAppBar(
                 scrollBehavior = scrollBehavior,
                 title = {
-                    Text(
-                        text = "第 ${currentTopic.id} 题",
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 18.sp,
-                        color = palette.primaryText
+                    DetailTitleJumpTrigger(
+                        title = "第 ${currentTopic.id} 题",
+                        onClick = { showQuickJump = true }
                     )
                 },
                 navigationIcon = {
@@ -181,6 +185,20 @@ fun ReciteDetailScreen(
         bottomBar = {
             MasterySelectorDock(
                 currentMastery = currentProgress.mastery,
+                hasPrev = prevTopic != null,
+                hasNext = nextTopic != null,
+                onPrev = {
+                    prevTopic?.let { target ->
+                        currentTopic = target
+                        selectedSubIndex = target.subQuestions.firstOrNull()?.index ?: 1
+                    }
+                },
+                onNext = {
+                    nextTopic?.let { target ->
+                        currentTopic = target
+                        selectedSubIndex = target.subQuestions.firstOrNull()?.index ?: 1
+                    }
+                },
                 onSelect = { level ->
                     val next = store.toggleMastery(activeSub.id, level)
                     toast.show(if (next == MasteryLevel.UNSTARTED) "已取消掌握标记" else "已标记为「${next.title}」")
@@ -385,30 +403,6 @@ fun ReciteDetailScreen(
                     )
                 }
 
-                // Prev / Next topic bar
-                item(key = "prev_next") {
-                    val prev = store.repository.previousTopic(currentTopic.id)
-                    val next = store.repository.nextTopic(currentTopic.id)
-                    PrevNextTopicBar(
-                        prevLabel = "上一大题",
-                        prevTitle = prev?.let { "第 ${it.id} 题 · ${it.shortTitle}" },
-                        onPrevClick = prev?.let { target ->
-                            {
-                                currentTopic = target
-                                selectedSubIndex = target.subQuestions.firstOrNull()?.index ?: 1
-                            }
-                        },
-                        nextLabel = "下一大题",
-                        nextTitle = next?.let { "第 ${it.id} 题 · ${it.shortTitle}" },
-                        onNextClick = next?.let { target ->
-                            {
-                                currentTopic = target
-                                selectedSubIndex = target.subQuestions.firstOrNull()?.index ?: 1
-                            }
-                        }
-                    )
-                }
-
                 item(key = "bottom_spacer") {
                     Spacer(Modifier.height(6.dp))
                 }
@@ -419,6 +413,39 @@ fun ReciteDetailScreen(
                 modifier = Modifier.align(Alignment.TopCenter)
             )
         }
+    }
+
+    if (showQuickJump) {
+        val jumpItems = remember(studyState) {
+            store.repository.topics.map { t ->
+                QuickJumpItem(
+                    id = t.id.toString(),
+                    group = t.subjectCategory.shortName,
+                    badgeText = t.id.toString().padStart(2, '0'),
+                    badgeColor = t.subjectCategory.badgeColor,
+                    title = t.title,
+                    subtitle = t.subjectCategory.shortName,
+                    masteryDots = t.subQuestions.map { store.progress(it.id, studyState).mastery },
+                    isBookmarked = t.subQuestions.any { store.progress(it.id, studyState).isBookmarked }
+                )
+            }
+        }
+        QuickJumpBottomSheet(
+            sheetTitle = "快速选目录 · 魔笛16题",
+            items = jumpItems,
+            groups = SubjectCategory.entries.map { it.shortName },
+            currentId = currentTopic.id.toString(),
+            accentColor = palette.accent,
+            onSelect = { targetId ->
+                targetId.toIntOrNull()?.let { idInt ->
+                    store.repository.topics.firstOrNull { it.id == idInt }?.let { target ->
+                        currentTopic = target
+                        selectedSubIndex = target.subQuestions.firstOrNull()?.index ?: 1
+                    }
+                }
+            },
+            onDismiss = { showQuickJump = false }
+        )
     }
 
     if (showNoteDialog) {

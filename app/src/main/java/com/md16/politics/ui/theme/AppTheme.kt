@@ -43,6 +43,7 @@ import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.Error
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material3.AlertDialog
@@ -559,16 +560,79 @@ fun CapsuleBadge(
 }
 
 /**
- * Material 3 floating-style bottom mastery dock with spring-animated color transitions,
- * icon morphing, and edge-to-edge navigation bar padding.
+ * Material 3 TopAppBar clickable title trigger that opens the quick-jump directory sheet.
+ */
+@Composable
+fun DetailTitleJumpTrigger(
+    title: String,
+    onClick: () -> Unit
+) {
+    val palette = LocalAppPalette.current
+    val haptics = LocalHapticFeedback.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (isPressed) 0.96f else 1f,
+        animationSpec = AppMotion.snappySpring(),
+        label = "titleJumpScale"
+    )
+    val shape = RoundedCornerShape(14.dp)
+
+    Row(
+        modifier = Modifier
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .clip(shape)
+            .background(palette.surfaceContainer.copy(alpha = if (palette.isDark) 0.85f else 0.78f))
+            .border(0.6.dp, palette.border.copy(alpha = 0.65f), shape)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = LocalIndication.current
+            ) {
+                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onClick()
+            }
+            .padding(start = 11.dp, end = 7.dp, top = 6.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = title,
+            fontWeight = FontWeight.Bold,
+            fontSize = 15.5.sp,
+            lineHeight = 19.sp,
+            color = palette.primaryText,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false)
+        )
+        Spacer(Modifier.width(3.dp))
+        Icon(
+            imageVector = Icons.Filled.KeyboardArrowDown,
+            contentDescription = "快速选目录切题",
+            tint = palette.secondaryText,
+            modifier = Modifier.size(18.dp)
+        )
+    }
+}
+
+/**
+ * Material 3 floating-style bottom mastery dock with optional prev/next topic buttons,
+ * spring-animated color transitions, icon morphing, and edge-to-edge navigation bar padding.
  */
 @Composable
 fun MasterySelectorDock(
     currentMastery: MasteryLevel,
+    hasPrev: Boolean = false,
+    hasNext: Boolean = false,
+    onPrev: (() -> Unit)? = null,
+    onNext: (() -> Unit)? = null,
     onSelect: (MasteryLevel) -> Unit
 ) {
     val palette = LocalAppPalette.current
     val haptics = LocalHapticFeedback.current
+    val showNavButtons = onPrev != null || onNext != null
 
     Surface(
         color = palette.surface,
@@ -588,9 +652,19 @@ fun MasterySelectorDock(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                horizontalArrangement = Arrangement.spacedBy(9.dp)
+                    .padding(horizontal = if (showNavButtons) 10.dp else 14.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(if (showNavButtons) 7.dp else 9.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
+                if (showNavButtons) {
+                    DockNavStepButton(
+                        icon = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                        contentDescription = "上一题",
+                        enabled = hasPrev,
+                        onClick = { onPrev?.invoke() }
+                    )
+                }
+
                 MasteryLevel.selectableLevels.forEach { level ->
                     val isSelected = currentMastery == level
                     val levelColor = level.displayColor(palette.isDark)
@@ -624,7 +698,7 @@ fun MasterySelectorDock(
                     )
 
                     val animatedWeight by animateFloatAsState(
-                        targetValue = if (isSelected) 1.14f else 1f,
+                        targetValue = if (isSelected) 1.12f else 1f,
                         animationSpec = AppMotion.expressiveSpring(),
                         label = "masteryWeight_${level.name}"
                     )
@@ -662,20 +736,85 @@ fun MasterySelectorDock(
                                 imageVector = if (selectedNow) Icons.Filled.CheckCircle else level.iconVector(),
                                 contentDescription = null,
                                 tint = contentColor,
-                                modifier = Modifier.size(16.dp)
+                                modifier = Modifier.size(15.5.dp)
                             )
                         }
-                        Spacer(Modifier.width(5.dp))
+                        Spacer(Modifier.width(if (showNavButtons) 3.5.dp else 5.dp))
                         Text(
                             text = level.buttonTitle,
-                            fontSize = 14.sp,
+                            fontSize = if (showNavButtons) 13.5.sp else 14.sp,
+                            lineHeight = 18.sp,
                             fontWeight = FontWeight.Bold,
-                            color = contentColor
+                            color = contentColor,
+                            maxLines = 1,
+                            softWrap = false
                         )
                     }
                 }
+
+                if (showNavButtons) {
+                    DockNavStepButton(
+                        icon = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                        contentDescription = "下一题",
+                        enabled = hasNext,
+                        onClick = { onNext?.invoke() }
+                    )
+                }
             }
         }
+    }
+}
+
+@Composable
+private fun DockNavStepButton(
+    icon: ImageVector,
+    contentDescription: String,
+    enabled: Boolean,
+    onClick: () -> Unit
+) {
+    val palette = LocalAppPalette.current
+    val haptics = LocalHapticFeedback.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (enabled && isPressed) 0.92f else 1f,
+        animationSpec = AppMotion.snappySpring(),
+        label = "dockNavScale"
+    )
+    val shape = RoundedCornerShape(14.dp)
+
+    Box(
+        modifier = Modifier
+            .size(width = 40.dp, height = 41.dp)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .clip(shape)
+            .background(
+                if (enabled) palette.surfaceContainer else palette.surfaceContainer.copy(alpha = 0.45f)
+            )
+            .border(
+                width = 0.6.dp,
+                color = palette.border.copy(alpha = if (enabled) 0.75f else 0.30f),
+                shape = shape
+            )
+            .clickable(
+                enabled = enabled,
+                interactionSource = interactionSource,
+                indication = LocalIndication.current
+            ) {
+                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onClick()
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = contentDescription,
+            tint = if (enabled) palette.primaryText else palette.secondaryText.copy(alpha = 0.34f),
+            modifier = Modifier.size(22.dp)
+        )
     }
 }
 
@@ -789,97 +928,6 @@ fun PersonalNoteCard(
             color = if (note.isEmpty()) palette.secondaryText.copy(alpha = 0.82f) else palette.primaryText,
             lineHeight = 21.sp
         )
-    }
-}
-
-@Composable
-fun PrevNextTopicBar(
-    prevLabel: String,
-    prevTitle: String?,
-    onPrevClick: (() -> Unit)?,
-    nextLabel: String,
-    nextTitle: String?,
-    onNextClick: (() -> Unit)?
-) {
-    val palette = LocalAppPalette.current
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        if (prevTitle != null && onPrevClick != null) {
-            EditorialCard(
-                modifier = Modifier.weight(1f),
-                cornerRadius = 16.dp,
-                padding = 12.dp,
-                containerColor = palette.surfaceContainer,
-                shadowElevation = 0.dp,
-                onClick = onPrevClick
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
-                        contentDescription = null,
-                        tint = palette.accent,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Spacer(Modifier.width(3.dp))
-                    Column {
-                        Text(prevLabel, fontSize = 10.5.sp, color = palette.secondaryText)
-                        Text(
-                            text = prevTitle,
-                            fontSize = 12.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = palette.primaryText,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-            }
-        } else {
-            Spacer(Modifier.weight(1f))
-        }
-
-        if (nextTitle != null && onNextClick != null) {
-            EditorialCard(
-                modifier = Modifier.weight(1f),
-                cornerRadius = 16.dp,
-                padding = 12.dp,
-                containerColor = palette.surfaceContainer,
-                shadowElevation = 0.dp,
-                onClick = onNextClick
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(
-                        horizontalAlignment = Alignment.End,
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Text(nextLabel, fontSize = 10.5.sp, color = palette.secondaryText)
-                        Text(
-                            text = nextTitle,
-                            fontSize = 12.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = palette.primaryText,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    Spacer(Modifier.width(3.dp))
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                        contentDescription = null,
-                        tint = palette.accent,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-            }
-        } else {
-            Spacer(Modifier.weight(1f))
-        }
     }
 }
 

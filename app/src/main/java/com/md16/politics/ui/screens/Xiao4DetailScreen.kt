@@ -60,20 +60,23 @@ import com.md16.politics.data.Xiao4Store
 import com.md16.politics.model.MasteryLevel
 import com.md16.politics.model.ReciteMode
 import com.md16.politics.model.Xiao4Question
+import com.md16.politics.model.Xiao4Set
 import com.md16.politics.ui.components.ClozeEditorSheet
 import com.md16.politics.ui.components.ClozeEditorTarget
 import com.md16.politics.ui.components.ClozeParagraphCard
+import com.md16.politics.ui.components.QuickJumpBottomSheet
+import com.md16.politics.ui.components.QuickJumpItem
 import com.md16.politics.ui.components.ReciteModeToolbar
 import com.md16.politics.ui.theme.AnimatedBookmarkButton
 import com.md16.politics.ui.theme.AnimatedSegmentedControl
 import com.md16.politics.ui.theme.AppMotion
+import com.md16.politics.ui.theme.DetailTitleJumpTrigger
 import com.md16.politics.ui.theme.EditorialCard
 import com.md16.politics.ui.theme.FloatingToast
 import com.md16.politics.ui.theme.LocalAppPalette
 import com.md16.politics.ui.theme.MasterySelectorDock
 import com.md16.politics.ui.theme.NoteEditorDialog
 import com.md16.politics.ui.theme.PersonalNoteCard
-import com.md16.politics.ui.theme.PrevNextTopicBar
 import com.md16.politics.ui.theme.SegmentItem
 import com.md16.politics.ui.theme.rememberToastController
 
@@ -107,6 +110,7 @@ fun Xiao4DetailScreen(
     var hideSignal by remember { mutableIntStateOf(0) }
     var showNoteDialog by remember { mutableStateOf(false) }
     var noteDraft by remember { mutableStateOf("") }
+    var showQuickJump by remember { mutableStateOf(false) }
     var clozeEditorTarget by remember { mutableStateOf<ClozeEditorTarget?>(null) }
 
     val currentSub = currentQuestion.subQuestions.firstOrNull { it.index == selectedSubIndex }
@@ -116,6 +120,8 @@ fun Xiao4DetailScreen(
     val hasAppendix = outlineParagraphs.isNotEmpty()
     val activeTab = if (hasAppendix) contentTab else Xiao4ContentTab.FULL_ANSWER
     val currentProgress = xiao4Store.progress(currentSub.id, xiao4State)
+    val prevQuestion = remember(currentQuestion.id) { xiao4Store.repository.previousQuestion(currentQuestion.id) }
+    val nextQuestion = remember(currentQuestion.id) { xiao4Store.repository.nextQuestion(currentQuestion.id) }
     val emerald = palette.emerald
 
     LaunchedEffect(currentSub.id) {
@@ -134,11 +140,9 @@ fun Xiao4DetailScreen(
             TopAppBar(
                 scrollBehavior = scrollBehavior,
                 title = {
-                    Text(
-                        text = "${currentQuestion.shortCode}(${currentSub.index})",
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 18.sp,
-                        color = palette.primaryText
+                    DetailTitleJumpTrigger(
+                        title = "${currentQuestion.shortCode}(${currentSub.index})",
+                        onClick = { showQuickJump = true }
                     )
                 },
                 navigationIcon = {
@@ -168,6 +172,20 @@ fun Xiao4DetailScreen(
         bottomBar = {
             MasterySelectorDock(
                 currentMastery = currentProgress.mastery,
+                hasPrev = prevQuestion != null,
+                hasNext = nextQuestion != null,
+                onPrev = {
+                    prevQuestion?.let { target ->
+                        currentQuestion = target
+                        selectedSubIndex = target.subQuestions.firstOrNull()?.index ?: 1
+                    }
+                },
+                onNext = {
+                    nextQuestion?.let { target ->
+                        currentQuestion = target
+                        selectedSubIndex = target.subQuestions.firstOrNull()?.index ?: 1
+                    }
+                },
                 onSelect = { level ->
                     val next = xiao4Store.toggleMastery(currentSub.id, level)
                     toast.show(if (next == MasteryLevel.UNSTARTED) "已取消掌握标记" else "已标记为「${next.title}」")
@@ -539,30 +557,6 @@ fun Xiao4DetailScreen(
                     )
                 }
 
-                // Prev / Next question bar
-                item(key = "prev_next") {
-                    val prev = xiao4Store.repository.previousQuestion(currentQuestion.id)
-                    val next = xiao4Store.repository.nextQuestion(currentQuestion.id)
-                    PrevNextTopicBar(
-                        prevLabel = "上一大题",
-                        prevTitle = prev?.shortCode,
-                        onPrevClick = prev?.let { target ->
-                            {
-                                currentQuestion = target
-                                selectedSubIndex = target.subQuestions.firstOrNull()?.index ?: 1
-                            }
-                        },
-                        nextLabel = "下一大题",
-                        nextTitle = next?.shortCode,
-                        onNextClick = next?.let { target ->
-                            {
-                                currentQuestion = target
-                                selectedSubIndex = target.subQuestions.firstOrNull()?.index ?: 1
-                            }
-                        }
-                    )
-                }
-
                 item(key = "bottom_spacer") {
                     Spacer(Modifier.height(6.dp))
                 }
@@ -573,6 +567,38 @@ fun Xiao4DetailScreen(
                 modifier = Modifier.align(Alignment.TopCenter)
             )
         }
+    }
+
+    if (showQuickJump) {
+        val jumpItems = remember(xiao4State) {
+            xiao4Store.repository.questions.map { q ->
+                QuickJumpItem(
+                    id = q.id,
+                    group = q.setCategory.badgeText,
+                    badgeText = q.questionNumber.toString(),
+                    badgeSubText = q.setCategory.badgeText,
+                    badgeColor = q.setCategory.badgeColor,
+                    title = q.title,
+                    subtitle = q.subjectCategory.chipTitle,
+                    masteryDots = q.subQuestions.map { xiao4Store.progress(it.id, xiao4State).mastery },
+                    isBookmarked = q.subQuestions.any { xiao4Store.progress(it.id, xiao4State).isBookmarked }
+                )
+            }
+        }
+        QuickJumpBottomSheet(
+            sheetTitle = "快速选目录 · 肖四",
+            items = jumpItems,
+            groups = Xiao4Set.entries.map { it.badgeText },
+            currentId = currentQuestion.id,
+            accentColor = emerald,
+            onSelect = { targetId ->
+                xiao4Store.repository.questions.firstOrNull { it.id == targetId }?.let { target ->
+                    currentQuestion = target
+                    selectedSubIndex = target.subQuestions.firstOrNull()?.index ?: 1
+                }
+            },
+            onDismiss = { showQuickJump = false }
+        )
     }
 
     if (showNoteDialog) {

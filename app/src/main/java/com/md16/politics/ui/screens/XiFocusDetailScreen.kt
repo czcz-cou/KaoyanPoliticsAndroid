@@ -47,15 +47,17 @@ import com.md16.politics.model.XiFocusTopic
 import com.md16.politics.ui.components.ClozeEditorSheet
 import com.md16.politics.ui.components.ClozeEditorTarget
 import com.md16.politics.ui.components.ClozeParagraphCard
+import com.md16.politics.ui.components.QuickJumpBottomSheet
+import com.md16.politics.ui.components.QuickJumpItem
 import com.md16.politics.ui.components.ReciteModeToolbar
 import com.md16.politics.ui.theme.AnimatedBookmarkButton
+import com.md16.politics.ui.theme.DetailTitleJumpTrigger
 import com.md16.politics.ui.theme.EditorialCard
 import com.md16.politics.ui.theme.FloatingToast
 import com.md16.politics.ui.theme.LocalAppPalette
 import com.md16.politics.ui.theme.MasterySelectorDock
 import com.md16.politics.ui.theme.NoteEditorDialog
 import com.md16.politics.ui.theme.PersonalNoteCard
-import com.md16.politics.ui.theme.PrevNextTopicBar
 import com.md16.politics.ui.theme.rememberToastController
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -80,9 +82,12 @@ fun XiFocusDetailScreen(
     var hideSignal by remember { mutableIntStateOf(0) }
     var showNoteDialog by remember { mutableStateOf(false) }
     var noteDraft by remember { mutableStateOf("") }
+    var showQuickJump by remember { mutableStateOf(false) }
     var clozeEditorTarget by remember { mutableStateOf<ClozeEditorTarget?>(null) }
 
     val currentProgress = xiFocusStore.progress(currentTopic.id, xiState)
+    val prevTopic = remember(currentTopic.id) { xiFocusStore.repository.previousTopic(currentTopic.id) }
+    val nextTopic = remember(currentTopic.id) { xiFocusStore.repository.nextTopic(currentTopic.id) }
 
     LaunchedEffect(currentTopic.id) {
         xiFocusStore.markVisited(currentTopic.id)
@@ -97,11 +102,9 @@ fun XiFocusDetailScreen(
             TopAppBar(
                 scrollBehavior = scrollBehavior,
                 title = {
-                    Text(
-                        text = currentTopic.shortCode,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 18.sp,
-                        color = palette.primaryText
+                    DetailTitleJumpTrigger(
+                        title = currentTopic.shortCode,
+                        onClick = { showQuickJump = true }
                     )
                 },
                 navigationIcon = {
@@ -131,6 +134,10 @@ fun XiFocusDetailScreen(
         bottomBar = {
             MasterySelectorDock(
                 currentMastery = currentProgress.mastery,
+                hasPrev = prevTopic != null,
+                hasNext = nextTopic != null,
+                onPrev = { prevTopic?.let { currentTopic = it } },
+                onNext = { nextTopic?.let { currentTopic = it } },
                 onSelect = { level ->
                     val next = xiFocusStore.toggleMastery(currentTopic.id, level)
                     toast.show(if (next == MasteryLevel.UNSTARTED) "已取消掌握标记" else "已标记为「${next.title}」")
@@ -259,19 +266,6 @@ fun XiFocusDetailScreen(
                     )
                 }
 
-                item(key = "prev_next") {
-                    val prev = xiFocusStore.repository.previousTopic(currentTopic.id)
-                    val next = xiFocusStore.repository.nextTopic(currentTopic.id)
-                    PrevNextTopicBar(
-                        prevLabel = "上一专题",
-                        prevTitle = prev?.title,
-                        onPrevClick = prev?.let { { currentTopic = it } },
-                        nextLabel = "下一专题",
-                        nextTitle = next?.title,
-                        onNextClick = next?.let { { currentTopic = it } }
-                    )
-                }
-
                 item(key = "bottom_spacer") {
                     Spacer(Modifier.height(6.dp))
                 }
@@ -282,6 +276,41 @@ fun XiFocusDetailScreen(
                 modifier = Modifier.align(Alignment.TopCenter)
             )
         }
+    }
+
+    if (showQuickJump) {
+        val jumpGroups = remember {
+            xiFocusStore.repository.topics.map { it.section }.distinct()
+        }
+        val jumpItems = remember(xiState) {
+            xiFocusStore.repository.topics.map { t ->
+                val prog = xiFocusStore.progress(t.id, xiState)
+                QuickJumpItem(
+                    id = t.id,
+                    group = t.section,
+                    badgeText = t.number.toString().padStart(2, '0'),
+                    badgeSubText = "专题",
+                    badgeColor = t.sectionCategory.badgeColor,
+                    title = t.title,
+                    subtitle = t.sectionTitle,
+                    masteryDots = listOf(prog.mastery),
+                    isBookmarked = prog.isBookmarked
+                )
+            }
+        }
+        QuickJumpBottomSheet(
+            sheetTitle = "快速选目录 · 习思想重点",
+            items = jumpItems,
+            groups = jumpGroups,
+            currentId = currentTopic.id,
+            accentColor = palette.terracotta,
+            onSelect = { targetId ->
+                xiFocusStore.repository.topics.firstOrNull { it.id == targetId }?.let { target ->
+                    currentTopic = target
+                }
+            },
+            onDismiss = { showQuickJump = false }
+        )
     }
 
     if (showNoteDialog) {

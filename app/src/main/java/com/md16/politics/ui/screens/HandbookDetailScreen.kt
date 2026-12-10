@@ -41,21 +41,24 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.md16.politics.data.HandbookStore
 import com.md16.politics.data.StudyStore
+import com.md16.politics.model.HandbookSubject
 import com.md16.politics.model.HandbookTopic
 import com.md16.politics.model.MasteryLevel
 import com.md16.politics.model.ReciteMode
 import com.md16.politics.ui.components.ClozeEditorSheet
 import com.md16.politics.ui.components.ClozeEditorTarget
 import com.md16.politics.ui.components.ClozeParagraphCard
+import com.md16.politics.ui.components.QuickJumpBottomSheet
+import com.md16.politics.ui.components.QuickJumpItem
 import com.md16.politics.ui.components.ReciteModeToolbar
 import com.md16.politics.ui.theme.AnimatedBookmarkButton
+import com.md16.politics.ui.theme.DetailTitleJumpTrigger
 import com.md16.politics.ui.theme.EditorialCard
 import com.md16.politics.ui.theme.FloatingToast
 import com.md16.politics.ui.theme.LocalAppPalette
 import com.md16.politics.ui.theme.MasterySelectorDock
 import com.md16.politics.ui.theme.NoteEditorDialog
 import com.md16.politics.ui.theme.PersonalNoteCard
-import com.md16.politics.ui.theme.PrevNextTopicBar
 import com.md16.politics.ui.theme.rememberToastController
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -80,9 +83,12 @@ fun HandbookDetailScreen(
     var hideSignal by remember { mutableIntStateOf(0) }
     var showNoteDialog by remember { mutableStateOf(false) }
     var noteDraft by remember { mutableStateOf("") }
+    var showQuickJump by remember { mutableStateOf(false) }
     var clozeEditorTarget by remember { mutableStateOf<ClozeEditorTarget?>(null) }
 
     val currentProgress = handbookStore.progress(currentTopic.id, handbookState)
+    val prevTopic = remember(currentTopic.id) { handbookStore.repository.previousTopic(currentTopic.id) }
+    val nextTopic = remember(currentTopic.id) { handbookStore.repository.nextTopic(currentTopic.id) }
 
     LaunchedEffect(currentTopic.id) {
         handbookStore.markVisited(currentTopic.id)
@@ -97,11 +103,9 @@ fun HandbookDetailScreen(
             TopAppBar(
                 scrollBehavior = scrollBehavior,
                 title = {
-                    Text(
-                        text = currentTopic.shortCode,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 18.sp,
-                        color = palette.primaryText
+                    DetailTitleJumpTrigger(
+                        title = currentTopic.shortCode,
+                        onClick = { showQuickJump = true }
                     )
                 },
                 navigationIcon = {
@@ -131,6 +135,10 @@ fun HandbookDetailScreen(
         bottomBar = {
             MasterySelectorDock(
                 currentMastery = currentProgress.mastery,
+                hasPrev = prevTopic != null,
+                hasNext = nextTopic != null,
+                onPrev = { prevTopic?.let { currentTopic = it } },
+                onNext = { nextTopic?.let { currentTopic = it } },
                 onSelect = { level ->
                     val next = handbookStore.toggleMastery(currentTopic.id, level)
                     toast.show(if (next == MasteryLevel.UNSTARTED) "已取消掌握标记" else "已标记为「${next.title}」")
@@ -265,19 +273,6 @@ fun HandbookDetailScreen(
                     )
                 }
 
-                item(key = "prev_next") {
-                    val prev = handbookStore.repository.previousTopic(currentTopic.id)
-                    val next = handbookStore.repository.nextTopic(currentTopic.id)
-                    PrevNextTopicBar(
-                        prevLabel = "上一考点",
-                        prevTitle = prev?.shortCode,
-                        onPrevClick = prev?.let { { currentTopic = it } },
-                        nextLabel = "下一考点",
-                        nextTitle = next?.shortCode,
-                        onNextClick = next?.let { { currentTopic = it } }
-                    )
-                }
-
                 item(key = "bottom_spacer") {
                     Spacer(Modifier.height(6.dp))
                 }
@@ -288,6 +283,39 @@ fun HandbookDetailScreen(
                 modifier = Modifier.align(Alignment.TopCenter)
             )
         }
+    }
+
+    if (showQuickJump) {
+        val jumpItems = remember(handbookState) {
+            handbookStore.repository.topics.map { t ->
+                val prog = handbookStore.progress(t.id, handbookState)
+                QuickJumpItem(
+                    id = t.id,
+                    group = t.subjectCategory.shortName,
+                    badgeText = t.number.toString(),
+                    badgeSubText = t.subject,
+                    badgeColor = t.subjectCategory.badgeColor,
+                    title = t.title,
+                    subtitle = "${t.points.size} 条考点",
+                    masteryDots = listOf(prog.mastery),
+                    isBookmarked = prog.isBookmarked,
+                    isKeyHighlighted = t.isKeyTopic
+                )
+            }
+        }
+        QuickJumpBottomSheet(
+            sheetTitle = "快速选目录 · 背诵手册",
+            items = jumpItems,
+            groups = HandbookSubject.entries.map { it.shortName },
+            currentId = currentTopic.id,
+            accentColor = palette.infoBlue,
+            onSelect = { targetId ->
+                handbookStore.repository.topics.firstOrNull { it.id == targetId }?.let { target ->
+                    currentTopic = target
+                }
+            },
+            onDismiss = { showQuickJump = false }
+        )
     }
 
     if (showNoteDialog) {

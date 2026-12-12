@@ -455,15 +455,37 @@ fun FavoritesScreen(
                 )
                 Spacer(Modifier.weight(1f))
 
-                if (selectedBook == StudyBook.MD16 && allMD16Favs.isNotEmpty()) {
+                val hasBookmarkedForSelected = when (selectedBook) {
+                    StudyBook.MD16 -> allMD16Favs.isNotEmpty()
+                    StudyBook.XIAO4 -> allXiao4Favs.isNotEmpty()
+                    StudyBook.HANDBOOK -> allHandbookFavs.isNotEmpty()
+                    StudyBook.XI_FOCUS -> allXiFavs.isNotEmpty()
+                }
+                if (hasBookmarkedForSelected) {
                     Row(
                         modifier = Modifier
                             .clip(CircleShape)
                             .background(palette.accentSoft)
                             .clickable {
                                 store.updateSettings { it.copy(audioLoopMode = AudioLoopMode.BOOKMARKED_ONLY) }
-                                val first = filteredMD16.firstOrNull() ?: allMD16Favs.firstOrNull()
-                                if (first != null) audioManager.play(first)
+                                when (selectedBook) {
+                                    StudyBook.MD16 -> {
+                                        val first = filteredMD16.firstOrNull() ?: allMD16Favs.firstOrNull()
+                                        if (first != null) audioManager.play(first)
+                                    }
+                                    StudyBook.XIAO4 -> {
+                                        val first = filteredXiao4.firstOrNull() ?: allXiao4Favs.firstOrNull()
+                                        if (first != null) audioManager.playXiao4(first.question, first.subQuestion)
+                                    }
+                                    StudyBook.HANDBOOK -> {
+                                        val first = filteredHandbook.firstOrNull() ?: allHandbookFavs.firstOrNull()
+                                        if (first != null) audioManager.playHandbook(first)
+                                    }
+                                    StudyBook.XI_FOCUS -> {
+                                        val first = filteredXiFocus.firstOrNull() ?: allXiFavs.firstOrNull()
+                                        if (first != null) audioManager.playXiFocus(first)
+                                    }
+                                }
                                 onSwitchToAudioTab()
                             }
                             .padding(horizontal = 10.dp, vertical = 5.dp),

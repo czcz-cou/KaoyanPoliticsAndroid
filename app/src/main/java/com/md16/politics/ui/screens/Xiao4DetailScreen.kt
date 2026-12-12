@@ -4,6 +4,8 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -31,7 +33,9 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material.icons.filled.Lightbulb
+import androidx.compose.material.icons.filled.PauseCircle
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -55,10 +59,14 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.md16.politics.audio.AudioPlaybackManager
 import com.md16.politics.data.StudyStore
 import com.md16.politics.data.Xiao4Store
 import com.md16.politics.model.MasteryLevel
 import com.md16.politics.model.ReciteMode
+import com.md16.politics.model.SpeechSegment
+import com.md16.politics.model.StudyBook
+import com.md16.politics.model.Xiao4AudioSource
 import com.md16.politics.model.Xiao4Question
 import com.md16.politics.model.Xiao4Set
 import com.md16.politics.ui.components.ClozeEditorSheet
@@ -92,6 +100,7 @@ fun Xiao4DetailScreen(
     initialSubIndex: Int,
     studyStore: StudyStore,
     xiao4Store: Xiao4Store,
+    audioManager: AudioPlaybackManager,
     onBack: () -> Unit
 ) {
     val palette = LocalAppPalette.current
@@ -101,6 +110,7 @@ fun Xiao4DetailScreen(
 
     val studyState by studyStore.state.collectAsState()
     val xiao4State by xiao4Store.state.collectAsState()
+    val audioState by audioManager.uiState.collectAsState()
 
     var currentQuestion by remember(initialQuestion.id) { mutableStateOf(initialQuestion) }
     var selectedSubIndex by remember(initialQuestion.id, initialSubIndex) { mutableIntStateOf(initialSubIndex) }
@@ -111,6 +121,7 @@ fun Xiao4DetailScreen(
     var showNoteDialog by remember { mutableStateOf(false) }
     var noteDraft by remember { mutableStateOf("") }
     var showQuickJump by remember { mutableStateOf(false) }
+    var showCustomTTSSettings by remember { mutableStateOf(false) }
     var clozeEditorTarget by remember { mutableStateOf<ClozeEditorTarget?>(null) }
 
     val currentSub = currentQuestion.subQuestions.firstOrNull { it.index == selectedSubIndex }
@@ -119,10 +130,50 @@ fun Xiao4DetailScreen(
     val outlineParagraphs = remember(currentSub.id) { currentSub.outlineParagraphs }
     val hasAppendix = outlineParagraphs.isNotEmpty()
     val activeTab = if (hasAppendix) contentTab else Xiao4ContentTab.FULL_ANSWER
+    val currentAudioSource = if (activeTab == Xiao4ContentTab.APPENDIX) {
+        Xiao4AudioSource.APPENDIX
+    } else {
+        Xiao4AudioSource.FULL_ANSWER
+    }
     val currentProgress = xiao4Store.progress(currentSub.id, xiao4State)
     val prevQuestion = remember(currentQuestion.id) { xiao4Store.repository.previousQuestion(currentQuestion.id) }
     val nextQuestion = remember(currentQuestion.id) { xiao4Store.repository.nextQuestion(currentQuestion.id) }
     val emerald = palette.emerald
+    val isSpeakingThis = audioManager.isCurrentTrack(StudyBook.XIAO4, currentSub.id, audioState)
+    val isActivePlayingThis = isSpeakingThis && (audioState.isPlaying || audioState.isSynthesizingOnline)
+
+    fun startOrToggleAudio(startingAtParagraph: Int? = null) {
+        if (startingAtParagraph == null) {
+            when {
+                isActivePlayingThis -> {
+                    audioManager.pause()
+                    return
+                }
+                isSpeakingThis && audioState.isPaused -> {
+                    audioManager.resume()
+                    return
+                }
+            }
+        }
+        if (!audioManager.isCustomOnlineReady()) {
+            toast.show("请先配置在线大模型语音接口（肖四使用在线朗读）", durationMs = 2400L)
+            showCustomTTSSettings = true
+            return
+        }
+        audioManager.playXiao4(
+            question = currentQuestion,
+            subQuestion = currentSub,
+            source = currentAudioSource,
+            startingAtParagraph = startingAtParagraph
+        )
+    }
+
+    LaunchedEffect(audioState.lastPlaybackError) {
+        val err = audioState.lastPlaybackError
+        if (err != null && audioState.currentBook == StudyBook.XIAO4) {
+            toast.show(err, durationMs = 2600L)
+        }
+    }
 
     LaunchedEffect(currentSub.id) {
         xiao4Store.markVisited(currentSub.id)
@@ -155,6 +206,23 @@ fun Xiao4DetailScreen(
                     }
                 },
                 actions = {
+                    IconButton(onClick = { startOrToggleAudio() }) {
+                        AnimatedContent(
+                            targetState = isActivePlayingThis,
+                            transitionSpec = {
+                                (fadeIn(tween(150)) + scaleIn(initialScale = 0.78f))
+                                    .togetherWith(fadeOut(tween(120)) + scaleOut(targetScale = 0.78f))
+                            },
+                            label = "xiao4AudioBtn"
+                        ) { playingNow ->
+                            Icon(
+                                imageVector = if (playingNow) Icons.Filled.PauseCircle else Icons.Filled.Headphones,
+                                contentDescription = "在线大模型朗读",
+                                tint = emerald
+                            )
+                        }
+                    }
+
                     AnimatedBookmarkButton(
                         isBookmarked = currentProgress.isBookmarked,
                         onToggle = {
@@ -429,13 +497,20 @@ fun Xiao4DetailScreen(
                             snapshot = xiao4State
                         )
                         val isCustom = xiao4Store.hasCustomCloze(clozeKey, xiao4State)
+                        val isSpokenNow = audioManager.isPlayingParagraph(
+                            book = StudyBook.XIAO4,
+                            rawId = currentSub.id,
+                            paragraphIndex = idx,
+                            expectedKind = SpeechSegment.Kind.MIND_MAP,
+                            state = audioState
+                        )
 
                         ClozeParagraphCard(
                             paragraph = para,
                             mode = reciteMode,
                             fontSizeScale = studyState.settings.fontSizeScale,
                             highlightKeywordsInFullMode = studyState.settings.highlightKeywordsInFullMode,
-                            isCurrentlySpoken = false,
+                            isCurrentlySpoken = isSpokenNow,
                             isRedKeyPoint = false,
                             activeKeywordsOverride = effectiveKws,
                             isCustomizedCloze = isCustom,
@@ -450,7 +525,7 @@ fun Xiao4DetailScreen(
                                     defaultKeywords = para.clozeKeywords
                                 )
                             },
-                            onSpeakParagraph = null,
+                            onSpeakParagraph = { startOrToggleAudio(idx) },
                             modifier = Modifier.animateItem()
                         )
                     }
@@ -518,13 +593,20 @@ fun Xiao4DetailScreen(
                             snapshot = xiao4State
                         )
                         val isCustom = xiao4Store.hasCustomCloze(clozeKey, xiao4State)
+                        val isSpokenNow = audioManager.isPlayingParagraph(
+                            book = StudyBook.XIAO4,
+                            rawId = currentSub.id,
+                            paragraphIndex = idx,
+                            expectedKind = SpeechSegment.Kind.ANSWER_PARAGRAPH,
+                            state = audioState
+                        )
 
                         ClozeParagraphCard(
                             paragraph = para,
                             mode = reciteMode,
                             fontSizeScale = studyState.settings.fontSizeScale,
                             highlightKeywordsInFullMode = studyState.settings.highlightKeywordsInFullMode,
-                            isCurrentlySpoken = false,
+                            isCurrentlySpoken = isSpokenNow,
                             isRedKeyPoint = false,
                             activeKeywordsOverride = effectiveKws,
                             isCustomizedCloze = isCustom,
@@ -539,7 +621,7 @@ fun Xiao4DetailScreen(
                                     defaultKeywords = para.clozeKeywords
                                 )
                             },
-                            onSpeakParagraph = null,
+                            onSpeakParagraph = { startOrToggleAudio(idx) },
                             modifier = Modifier.animateItem()
                         )
                     }
@@ -635,6 +717,14 @@ fun Xiao4DetailScreen(
                 toast.show("已恢复本段默认挖空")
             },
             onDismiss = { clozeEditorTarget = null }
+        )
+    }
+
+    if (showCustomTTSSettings) {
+        CustomTTSSettingsSheet(
+            store = studyStore,
+            audioManager = audioManager,
+            onDismiss = { showCustomTTSSettings = false }
         )
     }
 }

@@ -140,16 +140,16 @@ class AudioPlaybackService : Service() {
 
     private fun updateSessionMetadata(manager: AudioPlaybackManager, state: AudioUiState) {
         val session = mediaSession ?: return
-        val sq = state.currentSubQuestion
-        val title = sq?.let { "${it.shortCode} ${it.mindMapTitle}" } ?: "魔笛16题"
-        val artist = state.activeVoice?.displayName ?: "考研政治背诵"
+        val title = state.activeMiniTitle
+        val artist = state.effectiveVoiceDisplayName
+        val album = state.currentTrackItem?.book?.statsShortTitle ?: "考研政治背诵"
         val durationMs = manager.currentDurationMs()
         val positionMs = manager.currentPositionMs()
 
         val metaBuilder = MediaMetadataCompat.Builder()
             .putString(MediaMetadataCompat.METADATA_KEY_TITLE, title)
             .putString(MediaMetadataCompat.METADATA_KEY_ARTIST, artist)
-            .putString(MediaMetadataCompat.METADATA_KEY_ALBUM, "考研政治背诵")
+            .putString(MediaMetadataCompat.METADATA_KEY_ALBUM, album)
 
         if (durationMs > 0L) {
             metaBuilder.putLong(MediaMetadataCompat.METADATA_KEY_DURATION, durationMs)
@@ -172,7 +172,7 @@ class AudioPlaybackService : Service() {
             PlaybackStateCompat.ACTION_SKIP_TO_NEXT or
             PlaybackStateCompat.ACTION_SKIP_TO_PREVIOUS or
             PlaybackStateCompat.ACTION_STOP
-        if (!state.isUsingCustomOnlineVoice && durationMs > 0L) {
+        if (!state.isUsingOnlinePipelineForCurrentTrack && durationMs > 0L) {
             actions = actions or PlaybackStateCompat.ACTION_SEEK_TO
         }
 
@@ -209,15 +209,15 @@ class AudioPlaybackService : Service() {
         val builder = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_audio)
             .setContentTitle(state.activeMiniTitle)
-            .setContentText(state.activeMiniSubtitle.ifBlank { state.activeVoice?.displayName ?: "离线女声磨耳朵" })
-            .setSubText("考研政治背诵")
+            .setContentText(state.activeMiniSubtitle.ifBlank { state.effectiveVoiceDisplayName })
+            .setSubText(state.currentTrackItem?.book?.statsShortTitle ?: "考研政治背诵")
             .setContentIntent(openIntent)
             .setDeleteIntent(stopIntent)
             .setOngoing(state.isPlaying || state.isSynthesizingOnline)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-            .addAction(android.R.drawable.ic_media_previous, "上一问", prevIntent)
+            .addAction(android.R.drawable.ic_media_previous, "上一篇", prevIntent)
             .addAction(playPauseIcon, playPauseTitle, toggleIntent)
-            .addAction(android.R.drawable.ic_media_next, "下一问", nextIntent)
+            .addAction(android.R.drawable.ic_media_next, "下一篇", nextIntent)
             .setStyle(
                 MediaStyle()
                     .setMediaSession(mediaSession?.sessionToken)

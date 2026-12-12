@@ -42,7 +42,17 @@ class PoliticsApplication : Application() {
         xiao4Store = Xiao4Store(this, xiao4Repository)
         handbookStore = HandbookStore(this, handbookRepository)
         xiFocusStore = XiFocusStore(this, xiFocusRepository)
-        audioManager = AudioPlaybackManager(this, questionRepository, studyStore)
+        audioManager = AudioPlaybackManager(
+            context = this,
+            repository = questionRepository,
+            store = studyStore,
+            xiao4Repository = xiao4Repository,
+            handbookRepository = handbookRepository,
+            xiFocusRepository = xiFocusRepository,
+            xiao4Store = xiao4Store,
+            handbookStore = handbookStore,
+            xiFocusStore = xiFocusStore
+        )
     }
 
     fun flushAllStores() {

@@ -73,7 +73,26 @@ enum class AppThemePreference(val title: String) {
 enum class AudioPlayScope(val title: String) {
     QUESTION_AND_ANSWER("问题＋答案"),
     ANSWER_ONLY("仅听答案"),
-    MIND_MAP_AND_ANSWER("脑图＋答案")
+    MIND_MAP_AND_ANSWER("脑图＋答案");
+
+    fun displayTitle(book: StudyBook): String = when (book) {
+        StudyBook.MD16 -> title
+        StudyBook.XIAO4 -> when (this) {
+            QUESTION_AND_ANSWER -> "设问＋答案"
+            ANSWER_ONLY -> "仅听答案"
+            MIND_MAP_AND_ANSWER -> "附录速背"
+        }
+        StudyBook.HANDBOOK -> when (this) {
+            QUESTION_AND_ANSWER -> "标题＋要点"
+            ANSWER_ONLY -> "仅听要点"
+            MIND_MAP_AND_ANSWER -> "仅红字重点"
+        }
+        StudyBook.XI_FOCUS -> when (this) {
+            QUESTION_AND_ANSWER -> "标题＋重点"
+            ANSWER_ONLY -> "仅听重点"
+            MIND_MAP_AND_ANSWER -> "仅听提纲"
+        }
+    }
 }
 
 @Serializable
@@ -82,7 +101,43 @@ enum class AudioLoopMode(val title: String, val shortLabel: String) {
     SINGLE_SUB_QUESTION("单小问循环", "单问循环"),
     SINGLE_TOPIC("单大题循环", "单题循环"),
     WEAK_AND_BOOKMARKED("仅播生疏/模糊/收藏", "薄弱循环"),
-    BOOKMARKED_ONLY("仅播收藏题目", "收藏循环")
+    BOOKMARKED_ONLY("仅播收藏题目", "收藏循环");
+
+    fun shortLabel(book: StudyBook): String = when (this) {
+        SEQUENTIAL_ALL -> "顺序连播"
+        SINGLE_SUB_QUESTION -> if (book == StudyBook.MD16 || book == StudyBook.XIAO4) "单问循环" else "单篇循环"
+        SINGLE_TOPIC -> when (book) {
+            StudyBook.MD16, StudyBook.XIAO4 -> "单题循环"
+            StudyBook.HANDBOOK -> "同科循环"
+            StudyBook.XI_FOCUS -> "同板块"
+        }
+        WEAK_AND_BOOKMARKED -> "薄弱循环"
+        BOOKMARKED_ONLY -> "收藏循环"
+    }
+}
+
+enum class Xiao4AudioSource {
+    APPENDIX,
+    FULL_ANSWER
+}
+
+data class AudioTrackItem(
+    val id: String,
+    val book: StudyBook,
+    val rawId: String,
+    val groupId: String,
+    val badgeText: String,
+    val badgeColorHex: Long,
+    val shortCode: String,
+    val title: String,
+    val subtitle: String,
+    val previewStem: String,
+    val previewBody: String? = null,
+    val characterCount: Int = 0,
+    val estimatedListenSeconds: Int = 15,
+    val xiao4Source: Xiao4AudioSource? = null
+) {
+    val badgeColor: Color get() = Color(badgeColorHex)
 }
 
 enum class SleepTimerOption(val minutes: Int, val title: String, val shortTitle: String) {

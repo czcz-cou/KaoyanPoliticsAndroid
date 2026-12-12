@@ -57,6 +57,7 @@ import com.md16.politics.data.StudyStore
 import com.md16.politics.model.MasteryLevel
 import com.md16.politics.model.QuestionTopic
 import com.md16.politics.model.ReciteMode
+import com.md16.politics.model.StudyBook
 import com.md16.politics.model.SubjectCategory
 import com.md16.politics.ui.components.ClozeEditorSheet
 import com.md16.politics.ui.components.ClozeEditorTarget
@@ -112,7 +113,8 @@ fun ReciteDetailScreen(
     val currentProgress = store.progress(activeSub.id, studyState)
     val prevTopic = remember(currentTopic.id) { store.repository.previousTopic(currentTopic.id) }
     val nextTopic = remember(currentTopic.id) { store.repository.nextTopic(currentTopic.id) }
-    val isSpeakingThis = audioState.currentSubQuestion?.id == activeSub.id && (audioState.isPlaying || audioState.isPaused)
+    val isSpeakingThis = audioManager.isCurrentTrack(StudyBook.MD16, activeSub.id, audioState)
+    val isActivePlayingThis = isSpeakingThis && (audioState.isPlaying || audioState.isSynthesizingOnline)
 
     LaunchedEffect(activeSub.id) {
         store.markVisited(activeSub.id)
@@ -147,13 +149,13 @@ fun ReciteDetailScreen(
                 actions = {
                     IconButton(onClick = {
                         when {
-                            isSpeakingThis && audioState.isPlaying -> audioManager.pause()
+                            isActivePlayingThis -> audioManager.pause()
                             isSpeakingThis && audioState.isPaused -> audioManager.resume()
                             else -> audioManager.play(activeSub)
                         }
                     }) {
                         AnimatedContent(
-                            targetState = isSpeakingThis && audioState.isPlaying,
+                            targetState = isActivePlayingThis,
                             transitionSpec = {
                                 (fadeIn(tween(150)) + scaleIn(initialScale = 0.78f))
                                     .togetherWith(fadeOut(tween(120)) + scaleOut(targetScale = 0.78f))
@@ -359,9 +361,12 @@ fun ReciteDetailScreen(
 
                 // Answer paragraphs
                 itemsIndexed(activeSub.paragraphs, key = { idx, p -> "${activeSub.id}_${idx}_${p.stableId}" }) { idx, para ->
-                    val isSpokenNow = audioState.currentSubQuestion?.id == activeSub.id &&
-                        audioState.isPlaying &&
-                        audioState.currentParagraphIndex == idx
+                    val isSpokenNow = audioManager.isPlayingParagraph(
+                        book = StudyBook.MD16,
+                        rawId = activeSub.id,
+                        paragraphIndex = idx,
+                        state = audioState
+                    )
                     val clozeKey = StudyStore.clozeKey(activeSub.id, idx)
                     val effectiveKws = store.effectiveClozeKeywords(clozeKey, para.clozeKeywords, studyState)
                     val isCustom = store.hasCustomCloze(clozeKey, studyState)

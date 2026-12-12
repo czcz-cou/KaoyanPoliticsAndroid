@@ -967,7 +967,7 @@ fun MiniPlayerBar(
                     )
                     Text(
                         text = audioState.activeMiniSubtitle.ifEmpty {
-                            audioState.activeVoice?.displayName ?: "离线女声"
+                            audioState.effectiveVoiceDisplayName
                         },
                         fontSize = 11.5.sp,
                         color = palette.secondaryText,
@@ -1011,7 +1011,7 @@ fun MiniPlayerBar(
                 ) {
                     Icon(
                         imageVector = Icons.Filled.SkipNext,
-                        contentDescription = "下一问",
+                        contentDescription = "下一篇",
                         tint = palette.primaryText,
                         modifier = Modifier.size(21.dp)
                     )

@@ -17,9 +17,11 @@ import com.md16.politics.model.AppThemePreference
 import com.md16.politics.model.AudioPlayScope
 import com.md16.politics.model.CustomTTSConfig
 import com.md16.politics.model.MasteryLevel
+import com.md16.politics.model.OfflineVoicePack
 import com.md16.politics.model.PersistedStudyState
 import com.md16.politics.model.SpeechSegment
 import com.md16.politics.model.SubjectCategory
+import com.md16.politics.model.Xiao4AudioSource
 import com.md16.politics.ui.components.ClozeMatcher
 import com.md16.politics.ui.theme.AppPalette
 import com.md16.politics.ui.theme.resolvesDark
@@ -349,5 +351,79 @@ class KaoyanPoliticsUnitTests {
             val decoded = PersistenceIO.json.decodeFromString(PersistedStudyState.serializer(), encoded)
             assertEquals(pref, decoded.settings.themePreference)
         }
+    }
+
+    @Test
+    fun testXingyuVoiceFilteredFromOfflineManifest() {
+        val rawVoices = listOf(
+            OfflineVoicePack(
+                id = "matcha_baker",
+                name = "Removed Voice",
+                subtitle = "legacy",
+                badge = "legacy",
+                sampleFile = "matcha_baker/1-1.m4a",
+                sampleStartSec = 0.0,
+                sampleEndSec = 3.0
+            ),
+            OfflineVoicePack(
+                id = "kokoro_gentle",
+                name = "晴岚 · 温柔陪伴女声",
+                subtitle = "温柔清晰",
+                badge = "离线真人感",
+                sampleFile = "kokoro_gentle/1-1.m4a",
+                sampleStartSec = 0.0,
+                sampleEndSec = 3.0
+            )
+        )
+        val kept = AudioPlaybackManager.filterSupportedOfflineVoices(rawVoices)
+        assertEquals(1, kept.size)
+        assertEquals("kokoro_gentle", kept.first().id)
+        assertFalse(kept.any { it.id == "matcha_baker" })
+    }
+
+    @Test
+    fun testMultiBookOnlineAudioSegmentBuilders() {
+        val xiao4Repo = Xiao4Repository(readAsset("Xiao4Data.json"))
+        val handbookRepo = HandbookRepository(readAsset("HandbookData.json"))
+        val xiRepo = XiFocusRepository(readAsset("XiFocusData.json"))
+
+        // Xiao4 appendix vs fullAnswer segment isolation
+        val x4Item = xiao4Repo.allSubItems.first { it.subQuestion.outlinePoints.isNotEmpty() }
+        val appendixSegs = AudioPlaybackManager.buildXiao4Segments(
+            question = x4Item.question,
+            subQuestion = x4Item.subQuestion,
+            playScope = AudioPlayScope.QUESTION_AND_ANSWER,
+            explicitSource = Xiao4AudioSource.APPENDIX
+        )
+        assertTrue(appendixSegs.any { it.kind == SpeechSegment.Kind.MIND_MAP && it.paragraphIndex == 0 })
+        assertFalse(appendixSegs.any { it.kind == SpeechSegment.Kind.ANSWER_PARAGRAPH })
+
+        val fullSegs = AudioPlaybackManager.buildXiao4Segments(
+            question = x4Item.question,
+            subQuestion = x4Item.subQuestion,
+            playScope = AudioPlayScope.ANSWER_ONLY,
+            explicitSource = Xiao4AudioSource.FULL_ANSWER
+        )
+        assertTrue(fullSegs.any { it.kind == SpeechSegment.Kind.ANSWER_PARAGRAPH && it.paragraphIndex == 0 })
+        assertFalse(fullSegs.any { it.kind == SpeechSegment.Kind.MIND_MAP })
+
+        // Handbook red-key-only scope filtering
+        val hbMixed = handbookRepo.topics.first { t ->
+            t.points.any { it.isKeyPoint } && t.points.any { !it.isKeyPoint }
+        }
+        val hbAll = AudioPlaybackManager.buildHandbookSegments(hbMixed, AudioPlayScope.ANSWER_ONLY)
+        val hbRed = AudioPlaybackManager.buildHandbookSegments(hbMixed, AudioPlayScope.MIND_MAP_AND_ANSWER)
+        val hbRedIndices = hbRed.mapNotNull { it.paragraphIndex }.toSet()
+        assertTrue(hbAll.isNotEmpty())
+        assertTrue(hbRedIndices.isNotEmpty())
+        assertTrue(hbRedIndices.all { hbMixed.points[it].isKeyPoint })
+
+        // XiFocus outline-only vs full points
+        val xiTopic = xiRepo.topics.first()
+        val xiOutline = AudioPlaybackManager.buildXiFocusSegments(xiTopic, AudioPlayScope.MIND_MAP_AND_ANSWER)
+        val xiBody = AudioPlaybackManager.buildXiFocusSegments(xiTopic, AudioPlayScope.ANSWER_ONLY)
+        assertEquals(xiTopic.points.size, xiOutline.count { it.kind == SpeechSegment.Kind.MIND_MAP })
+        assertTrue(xiBody.all { it.kind == SpeechSegment.Kind.ANSWER_PARAGRAPH })
+        assertTrue(xiBody.any { it.paragraphIndex == 0 })
     }
 }

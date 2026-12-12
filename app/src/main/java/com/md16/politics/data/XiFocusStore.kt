@@ -133,6 +133,14 @@ class XiFocusStore(
     fun bookmarkedTopics(snapshot: PersistedXiFocusState = _state.value): List<XiFocusTopic> =
         repository.topics.filter { progress(it.id, snapshot).isBookmarked }
 
+    fun weakAndBookmarkedTopics(snapshot: PersistedXiFocusState = _state.value): List<XiFocusTopic> {
+        val filtered = repository.topics.filter { topic ->
+            val p = progress(topic.id, snapshot)
+            p.mastery == MasteryLevel.LEARNING || p.mastery == MasteryLevel.FAMILIAR || p.isBookmarked
+        }
+        return filtered.ifEmpty { repository.topics }
+    }
+
     fun countByMastery(level: MasteryLevel, snapshot: PersistedXiFocusState = _state.value): Int =
         repository.topics.count { progress(it.id, snapshot).mastery == level }
 

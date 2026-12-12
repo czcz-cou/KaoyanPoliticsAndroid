@@ -367,6 +367,9 @@ private fun PoliticsAppRoot(app: PoliticsApplication) {
             composable(TopTab.AUDIO.route) {
                 AudioPlayerScreen(
                     store = app.studyStore,
+                    xiao4Store = app.xiao4Store,
+                    handbookStore = app.handbookStore,
+                    xiFocusStore = app.xiFocusStore,
                     audioManager = app.audioManager
                 )
             }
@@ -419,6 +422,7 @@ private fun PoliticsAppRoot(app: PoliticsApplication) {
                         initialSubIndex = subIndex,
                         studyStore = app.studyStore,
                         xiao4Store = app.xiao4Store,
+                        audioManager = app.audioManager,
                         onBack = { navController.popBackStack() }
                     )
                 }
@@ -437,6 +441,7 @@ private fun PoliticsAppRoot(app: PoliticsApplication) {
                         initialTopic = topic,
                         studyStore = app.studyStore,
                         handbookStore = app.handbookStore,
+                        audioManager = app.audioManager,
                         onBack = { navController.popBackStack() }
                     )
                 }
@@ -455,6 +460,7 @@ private fun PoliticsAppRoot(app: PoliticsApplication) {
                         initialTopic = topic,
                         studyStore = app.studyStore,
                         xiFocusStore = app.xiFocusStore,
+                        audioManager = app.audioManager,
                         onBack = { navController.popBackStack() }
                     )
                 }

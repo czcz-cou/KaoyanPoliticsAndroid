@@ -1,5 +1,12 @@
 package com.md16.politics.ui.screens
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,6 +24,8 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Headphones
+import androidx.compose.material.icons.filled.PauseCircle
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -39,12 +48,14 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.md16.politics.audio.AudioPlaybackManager
 import com.md16.politics.data.HandbookStore
 import com.md16.politics.data.StudyStore
 import com.md16.politics.model.HandbookSubject
 import com.md16.politics.model.HandbookTopic
 import com.md16.politics.model.MasteryLevel
 import com.md16.politics.model.ReciteMode
+import com.md16.politics.model.StudyBook
 import com.md16.politics.ui.components.ClozeEditorSheet
 import com.md16.politics.ui.components.ClozeEditorTarget
 import com.md16.politics.ui.components.ClozeParagraphCard
@@ -67,6 +78,7 @@ fun HandbookDetailScreen(
     initialTopic: HandbookTopic,
     studyStore: StudyStore,
     handbookStore: HandbookStore,
+    audioManager: AudioPlaybackManager,
     onBack: () -> Unit
 ) {
     val palette = LocalAppPalette.current
@@ -76,6 +88,7 @@ fun HandbookDetailScreen(
 
     val studyState by studyStore.state.collectAsState()
     val handbookState by handbookStore.state.collectAsState()
+    val audioState by audioManager.uiState.collectAsState()
 
     var currentTopic by remember(initialTopic.id) { mutableStateOf(initialTopic) }
     var reciteMode by remember { mutableStateOf(ReciteMode.CLOZE) }
@@ -84,11 +97,45 @@ fun HandbookDetailScreen(
     var showNoteDialog by remember { mutableStateOf(false) }
     var noteDraft by remember { mutableStateOf("") }
     var showQuickJump by remember { mutableStateOf(false) }
+    var showCustomTTSSettings by remember { mutableStateOf(false) }
     var clozeEditorTarget by remember { mutableStateOf<ClozeEditorTarget?>(null) }
 
     val currentProgress = handbookStore.progress(currentTopic.id, handbookState)
     val prevTopic = remember(currentTopic.id) { handbookStore.repository.previousTopic(currentTopic.id) }
     val nextTopic = remember(currentTopic.id) { handbookStore.repository.nextTopic(currentTopic.id) }
+    val isSpeakingThis = audioManager.isCurrentTrack(StudyBook.HANDBOOK, currentTopic.id, audioState)
+    val isActivePlayingThis = isSpeakingThis && (audioState.isPlaying || audioState.isSynthesizingOnline)
+
+    fun startOrToggleAudio(startingAtParagraph: Int? = null) {
+        if (startingAtParagraph == null) {
+            when {
+                isActivePlayingThis -> {
+                    audioManager.pause()
+                    return
+                }
+                isSpeakingThis && audioState.isPaused -> {
+                    audioManager.resume()
+                    return
+                }
+            }
+        }
+        if (!audioManager.isCustomOnlineReady()) {
+            toast.show("请先配置在线大模型语音接口（背诵手册使用在线朗读）", durationMs = 2400L)
+            showCustomTTSSettings = true
+            return
+        }
+        audioManager.playHandbook(
+            topic = currentTopic,
+            startingAtParagraph = startingAtParagraph
+        )
+    }
+
+    LaunchedEffect(audioState.lastPlaybackError) {
+        val err = audioState.lastPlaybackError
+        if (err != null && audioState.currentBook == StudyBook.HANDBOOK) {
+            toast.show(err, durationMs = 2600L)
+        }
+    }
 
     LaunchedEffect(currentTopic.id) {
         handbookStore.markVisited(currentTopic.id)
@@ -118,6 +165,23 @@ fun HandbookDetailScreen(
                     }
                 },
                 actions = {
+                    IconButton(onClick = { startOrToggleAudio() }) {
+                        AnimatedContent(
+                            targetState = isActivePlayingThis,
+                            transitionSpec = {
+                                (fadeIn(tween(150)) + scaleIn(initialScale = 0.78f))
+                                    .togetherWith(fadeOut(tween(120)) + scaleOut(targetScale = 0.78f))
+                            },
+                            label = "handbookAudioBtn"
+                        ) { playingNow ->
+                            Icon(
+                                imageVector = if (playingNow) Icons.Filled.PauseCircle else Icons.Filled.Headphones,
+                                contentDescription = "在线大模型朗读",
+                                tint = palette.infoBlue
+                            )
+                        }
+                    }
+
                     AnimatedBookmarkButton(
                         isBookmarked = currentProgress.isBookmarked,
                         onToggle = {
@@ -237,12 +301,18 @@ fun HandbookDetailScreen(
                         snapshot = handbookState
                     )
                     val isCustom = handbookStore.hasCustomCloze(clozeKey, handbookState)
+                    val isSpokenNow = audioManager.isPlayingParagraph(
+                        book = StudyBook.HANDBOOK,
+                        rawId = currentTopic.id,
+                        paragraphIndex = idx,
+                        state = audioState
+                    )
                     ClozeParagraphCard(
                         paragraph = pt.toAnswerParagraph(),
                         mode = reciteMode,
                         fontSizeScale = studyState.settings.fontSizeScale,
                         highlightKeywordsInFullMode = studyState.settings.highlightKeywordsInFullMode,
-                        isCurrentlySpoken = false,
+                        isCurrentlySpoken = isSpokenNow,
                         isRedKeyPoint = pt.isKeyPoint,
                         activeKeywordsOverride = effectiveKws,
                         isCustomizedCloze = isCustom,
@@ -257,7 +327,7 @@ fun HandbookDetailScreen(
                                 defaultKeywords = pt.clozeKeywords
                             )
                         },
-                        onSpeakParagraph = null,
+                        onSpeakParagraph = { startOrToggleAudio(idx) },
                         modifier = Modifier.animateItem()
                     )
                 }
@@ -352,6 +422,14 @@ fun HandbookDetailScreen(
                 toast.show("已恢复本段默认挖空")
             },
             onDismiss = { clozeEditorTarget = null }
+        )
+    }
+
+    if (showCustomTTSSettings) {
+        CustomTTSSettingsSheet(
+            store = studyStore,
+            audioManager = audioManager,
+            onDismiss = { showCustomTTSSettings = false }
         )
     }
 }

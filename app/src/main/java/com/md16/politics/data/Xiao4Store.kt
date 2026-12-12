@@ -134,6 +134,14 @@ class Xiao4Store(
     fun bookmarkedItems(snapshot: PersistedXiao4State = _state.value): List<Xiao4SubItem> =
         repository.allSubItems.filter { progress(it.subQuestion.id, snapshot).isBookmarked }
 
+    fun weakAndBookmarkedItems(snapshot: PersistedXiao4State = _state.value): List<Xiao4SubItem> {
+        val filtered = repository.allSubItems.filter { item ->
+            val p = progress(item.subQuestion.id, snapshot)
+            p.mastery == MasteryLevel.LEARNING || p.mastery == MasteryLevel.FAMILIAR || p.isBookmarked
+        }
+        return filtered.ifEmpty { repository.allSubItems }
+    }
+
     fun countByMastery(level: MasteryLevel, snapshot: PersistedXiao4State = _state.value): Int =
         repository.allSubItems.count { progress(it.subQuestion.id, snapshot).mastery == level }
 

@@ -133,6 +133,14 @@ class HandbookStore(
     fun bookmarkedTopics(snapshot: PersistedHandbookState = _state.value): List<HandbookTopic> =
         repository.topics.filter { progress(it.id, snapshot).isBookmarked }
 
+    fun weakAndBookmarkedTopics(snapshot: PersistedHandbookState = _state.value): List<HandbookTopic> {
+        val filtered = repository.topics.filter { topic ->
+            val p = progress(topic.id, snapshot)
+            p.mastery == MasteryLevel.LEARNING || p.mastery == MasteryLevel.FAMILIAR || p.isBookmarked
+        }
+        return filtered.ifEmpty { repository.topics }
+    }
+
     fun countByMastery(level: MasteryLevel, snapshot: PersistedHandbookState = _state.value): Int =
         repository.topics.count { progress(it.id, snapshot).mastery == level }
 
